@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { Canvas, getLastCanvasPointerPos } from './editor/Canvas';
 import { useEditorStore } from './store/editorStore';
 import { useSimulationStore } from './store/simulationStore';
-import { Undo, Redo, RotateCw, FlipHorizontal, Trash2, Eye, EyeOff, MoreHorizontal, Cpu, BookOpen, Copy, Scissors, ClipboardPaste, ChevronUp, ChevronDown, FileText, FolderOpen, Download, FileCode, HelpCircle, Sparkles, Plus, Upload, Sun, Moon, Share2 } from 'lucide-react';
+import { Undo, Redo, RotateCw, FlipHorizontal, Trash2, Eye, EyeOff, MoreHorizontal, Cpu, BookOpen, Copy, Scissors, ClipboardPaste, ChevronUp, ChevronDown, FileText, FolderOpen, Download, FileCode, HelpCircle, Plus, Upload, Sun, Moon, AlertTriangle } from 'lucide-react';
 import { NetlistGenerator, parseSpiceValue } from './engine/netlist';
 import { WaveformViewer } from './editor/WaveformViewer';
 import { PropertyPopup } from './components/PropertyPopup';
@@ -18,7 +18,6 @@ import { HelpModal } from './components/HelpModal';
 import { ToastContainer, ToastMessage } from './components/Toast';
 import { ConfirmModal } from './components/ConfirmModal';
 import { serializeCircuit, deserializeCircuit } from './models/circuitSerialization';
-import { encodeCircuitToHash, decodeCircuitFromHash, SHARE_HASH_PREFIX } from './models/urlShare';
 import { EXAMPLE_CIRCUITS, ExampleCircuit, resolveExampleProbes } from './examples';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -551,7 +550,6 @@ interface DCOperatingPointPanelProps {
   isOpen: boolean;
   onToggle: () => void;
   colors: any;
-  isDark: boolean;
   simFlash: boolean;
 }
 
@@ -559,7 +557,6 @@ const DCOperatingPointPanel: React.FC<DCOperatingPointPanelProps> = React.memo((
   isOpen,
   onToggle,
   colors,
-  isDark,
   simFlash
 }) => {
   const nodeVoltages = useSimulationStore(state => 
@@ -567,17 +564,16 @@ const DCOperatingPointPanel: React.FC<DCOperatingPointPanelProps> = React.memo((
   );
 
   return (
-    <div style={{ 
+    <div
+      className="ui-panel"
+      style={{ 
       position: 'absolute', 
       bottom: '20px', 
       left: '20px', 
-      background: colors.panelBg, 
-      padding: isOpen ? '10px' : '6px 12px', 
-      borderRadius: '5px', 
-      boxShadow: simFlash ? `0 0 0 2px #2ecc71, 0 4px 12px rgba(0,0,0,0.2)` : '0 2px 4px rgba(0,0,0,0.1)', 
-      transition: 'box-shadow 0.3s', 
+      padding: isOpen ? '10px 12px' : '6px 12px', 
+      boxShadow: simFlash ? '0 0 0 1px var(--signal), var(--shadow-popover)' : 'var(--shadow-popover)', 
+      transition: 'box-shadow 0.25s ease', 
       zIndex: 10,
-      border: `1px solid ${colors.border}`,
       maxHeight: isOpen ? '250px' : 'auto',
       overflowY: isOpen ? 'auto' : 'visible'
     }}>
@@ -585,21 +581,21 @@ const DCOperatingPointPanel: React.FC<DCOperatingPointPanelProps> = React.memo((
         onClick={onToggle}
         style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', gap: '8px', userSelect: 'none' }}
       >
-        <h4 style={{ margin: 0, fontSize: '0.85rem', color: colors.text }}>DC Operating Point</h4>
-        <div style={{ color: colors.text, opacity: 0.7, display: 'flex', alignItems: 'center' }}>
+        <h4 style={{ margin: 0, fontSize: '0.8rem', fontWeight: 600, color: colors.text }}>DC Operating Point</h4>
+        <div style={{ color: 'var(--text-muted)', display: 'flex', alignItems: 'center' }}>
           {isOpen ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
         </div>
       </div>
       {isOpen && (
-        <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '3px' }}>
           {Object.keys(nodeVoltages).length === 0 ? (
-            <div style={{ fontSize: '0.85rem', color: isDark ? 'var(--ink)' : '#7f8c8d' }}>No nodes available</div>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>No nodes available</div>
           ) : (
             Object.entries(nodeVoltages)
               .filter(([node]) => !node.toLowerCase().includes('.'))
               .map(([node, v]) => (
-              <div key={node} style={{ fontSize: '0.85rem', fontFamily: 'monospace', color: colors.text, display: 'flex', gap: '8px' }}>
-                <span style={{ fontWeight: 'bold', color: 'var(--signal)' }}>Node {node}:</span>
+              <div key={node} style={{ fontSize: '0.8rem', fontFamily: 'var(--font-mono)', color: colors.text, display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
+                <span style={{ color: 'var(--text-secondary)' }}>{node}</span>
                 <span>
                   {(() => {
                     const isCurrent = node.toLowerCase().startsWith('i(');
@@ -701,34 +697,6 @@ function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
       window.removeEventListener('keydown', handleKey);
     };
   }, [isFileMenuOpen]);
-
-  useEffect(() => {
-    const loadFromHash = async () => {
-      const hash = window.location.hash;
-      if (!hash.startsWith(SHARE_HASH_PREFIX)) return;
-      try {
-        const decoded = await decodeCircuitFromHash(hash);
-        if (!decoded) return;
-        setSimError(null);
-        setTranData({ time: [], vectors: {} });
-        setAcData({ freq: [], magnitudes: {}, phases: {} });
-        lastNodeVoltagesRef.current = {};
-        lastStructureSigRef.current = '';
-        useSimulationStore.getState().resetSimulation();
-        loadCircuit(decoded.circuit, {
-          activeAnalysis: decoded.activeAnalysis,
-          activeView: decoded.activeView,
-        });
-        pushToast('success', `Loaded shared circuit: "${decoded.circuit.name}"`);
-      } catch (err: any) {
-        pushToast('error', err?.message || 'Failed to load shared circuit link.');
-      }
-    };
-
-    loadFromHash();
-    window.addEventListener('hashchange', loadFromHash);
-    return () => window.removeEventListener('hashchange', loadFromHash);
-  }, [loadCircuit, pushToast]);
 
   const componentsContainerRef = useRef<HTMLDivElement>(null);
   const [maxVisibleComponents, setMaxVisibleComponents] = useState(6);
@@ -1313,33 +1281,6 @@ function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
     pushToast('success', `Saved ${slugifyCircuitName(circuit.name)}.myeelab.json`);
   };
 
-  const handleCopyShareLink = async () => {
-    setIsFileMenuOpen(false);
-    try {
-      const hash = await encodeCircuitToHash(circuit, { activeAnalysis, activeView });
-      const shareUrl = `${window.location.origin}${window.location.pathname}${hash}`;
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        await navigator.clipboard.writeText(shareUrl);
-      } else {
-        const ta = document.createElement('textarea');
-        ta.value = shareUrl;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-      }
-      if (shareUrl.length > 16000) {
-        pushToast('warning', 'Share link copied, though it is very long — consider saving .myeelab.json instead.');
-      } else {
-        pushToast('success', 'Share link copied to clipboard!');
-      }
-    } catch (err: any) {
-      pushToast('error', `Failed to create share link: ${err?.message || String(err)}`);
-    }
-  };
-
   const handleExportSpice = () => {
     setIsFileMenuOpen(false);
     try {
@@ -1363,33 +1304,33 @@ function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
 
   const isDark = theme === 'dark';
   
-  // Theme palette
+  // Theme palette — backed by semantic CSS tokens in style.css
   const colors = {
-    bg: isDark ? '#20252A' : '#EEEAE4',
-    headerBg: isDark ? '#323A3F' : '#E2DCD3',
-    toolbarBg: isDark ? '#262D32' : '#D0C8B8',
-    panelBg: isDark ? '#323A3F' : '#E2DCD3',
-    text: isDark ? '#EEEAE4' : '#30383E',
-    border: isDark ? '#EEEAE4' : '#30383E',
-    inputBg: isDark ? '#20252A' : '#EEEAE4',
-    buttonHover: isDark ? '#EEEAE4' : '#30383E',
-    signal: '#367985',
-    accent: '#A9553D',
-    tech: '#5A8796',
-    highlight: '#B9924D'
+    bg: 'var(--bg-canvas)',
+    headerBg: 'var(--bg-surface)',
+    toolbarBg: 'var(--bg-subtle)',
+    panelBg: 'var(--bg-elevated)',
+    text: 'var(--text-primary)',
+    border: 'var(--border-subtle)',
+    inputBg: 'var(--bg-subtle)',
+    buttonHover: 'var(--bg-hover)',
+    signal: 'var(--signal)',
+    accent: 'var(--accent)',
+    tech: 'var(--tech)',
+    highlight: 'var(--highlight)'
   };
 
   return (
-    <div data-theme={theme} style={{ width: '100%', height: '100vh', display: 'flex', flexDirection: 'column', fontFamily: 'sans-serif', overflow: 'hidden', backgroundColor: colors.bg, color: colors.text }}>
+    <div data-theme={theme} style={{ width: '100%', height: '100vh', display: 'flex', flexDirection: 'column', fontFamily: 'var(--font-sans)', overflow: 'hidden', backgroundColor: colors.bg, color: colors.text }}>
       <header style={{ 
         display: 'flex', 
         alignItems: 'center', 
         justifyContent: 'space-between',
         flexWrap: 'wrap',
-        padding: '8px 12px', 
+        padding: '7px 12px', 
         backgroundColor: colors.headerBg, 
         color: colors.text,
-        boxShadow: '0 2px 4px rgba(0,0,0,0.2)',
+        borderBottom: '1px solid var(--border-subtle)',
         zIndex: 100,
         rowGap: '6px',
         columnGap: '10px',
@@ -1398,28 +1339,12 @@ function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
           <img src={`${import.meta.env.BASE_URL}${isDark ? 'logo_dark.svg' : 'logo_light.svg'}`} alt="myEElab logo" style={{ height: '24px', flexShrink: 0 }} />
           <input
             type="text"
+            className="ui-title-input"
             value={circuit.name}
             onChange={(e) => setCircuitName(e.target.value)}
             aria-label="Circuit name"
             title="Rename circuit"
-            style={{
-              width: '120px',
-              padding: '4px 6px',
-              borderRadius: '4px',
-              border: `1px solid transparent`,
-              backgroundColor: 'transparent',
-              color: colors.text,
-              fontSize: '0.84rem',
-              fontWeight: 600,
-              outline: 'none',
-            }}
-            onFocus={(e) => {
-              e.currentTarget.style.borderColor = colors.border;
-              e.currentTarget.style.backgroundColor = colors.inputBg;
-            }}
             onBlur={(e) => {
-              e.currentTarget.style.borderColor = 'transparent';
-              e.currentTarget.style.backgroundColor = 'transparent';
               if (!e.currentTarget.value.trim()) {
                 setCircuitName('Untitled');
               }
@@ -1429,48 +1354,32 @@ function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
           {/* File Menu */}
           <div ref={fileMenuRef} style={{ position: 'relative' }}>
             <button
+              className={`ui-btn${isFileMenuOpen ? ' ui-btn-active' : ''}`}
               onClick={() => setIsFileMenuOpen((v) => !v)}
-              style={{
-                padding: '5px 8px',
-                background: isFileMenuOpen ? 'var(--highlight)' : 'var(--panel)',
-                color: 'var(--text)',
-                border: `1px solid var(--border)`,
-                borderRadius: '4px',
-                cursor: 'pointer',
-                fontSize: '0.82rem',
-                fontWeight: 600,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '4px',
-                whiteSpace: 'nowrap',
-              }}
-              title="File, Examples & Export"
+              title={isFileMenuOpen ? undefined : 'File & Examples'}
             >
-              <FileText size={15} />
+              <FileText size={14} />
               File
-              <ChevronDown size={14} />
+              <ChevronDown size={13} style={{ color: 'var(--text-muted)' }} />
             </button>
 
             {isFileMenuOpen && (
               <div
+                className="ui-menu"
+                role="menu"
                 style={{
                   position: 'absolute',
                   top: 'calc(100% + 6px)',
                   left: 0,
-                  width: '280px',
-                  backgroundColor: colors.panelBg,
-                  color: colors.text,
-                  border: `1px solid ${colors.border}`,
-                  borderRadius: '8px',
-                  boxShadow: '0 10px 28px rgba(0,0,0,0.32)',
-                  padding: '6px',
+                  width: '256px',
                   zIndex: 1100,
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '2px',
+                  gap: '1px',
                 }}
               >
                 <button
+                  className="ui-menu-item"
                   onClick={() => {
                     setIsFileMenuOpen(false);
                     if (circuit.components.length === 0 && circuit.wires.length === 0) {
@@ -1481,164 +1390,61 @@ function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
                       setConfirmAction('new');
                     }
                   }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    width: '100%',
-                    padding: '7px 10px',
-                    background: 'transparent',
-                    border: 'none',
-                    color: colors.text,
-                    cursor: 'pointer',
-                    borderRadius: '5px',
-                    fontSize: '0.84rem',
-                    textAlign: 'left',
-                  }}
                 >
-                  <Plus size={15} />
+                  <Plus size={14} style={{ color: 'var(--text-muted)' }} />
                   New Blank Circuit
                 </button>
 
                 <button
+                  className="ui-menu-item"
                   onClick={() => jsonInputRef.current?.click()}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    width: '100%',
-                    padding: '7px 10px',
-                    background: 'transparent',
-                    border: 'none',
-                    color: colors.text,
-                    cursor: 'pointer',
-                    borderRadius: '5px',
-                    fontSize: '0.84rem',
-                    textAlign: 'left',
-                  }}
                 >
-                  <FolderOpen size={15} />
+                  <FolderOpen size={14} style={{ color: 'var(--text-muted)' }} />
                   Open .myeelab.json…
                 </button>
 
                 <button
+                  className="ui-menu-item"
                   onClick={handleSaveJson}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    width: '100%',
-                    padding: '7px 10px',
-                    background: 'transparent',
-                    border: 'none',
-                    color: colors.text,
-                    cursor: 'pointer',
-                    borderRadius: '5px',
-                    fontSize: '0.84rem',
-                    textAlign: 'left',
-                  }}
                 >
-                  <Download size={15} />
+                  <Download size={14} style={{ color: 'var(--text-muted)' }} />
                   Save .myeelab.json
                 </button>
 
                 <button
-                  onClick={handleCopyShareLink}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    width: '100%',
-                    padding: '7px 10px',
-                    background: 'transparent',
-                    border: 'none',
-                    color: colors.text,
-                    cursor: 'pointer',
-                    borderRadius: '5px',
-                    fontSize: '0.84rem',
-                    textAlign: 'left',
-                  }}
-                >
-                  <Share2 size={15} />
-                  Copy Share Link
-                </button>
-
-                <button
+                  className="ui-menu-item"
                   onClick={handleExportSpice}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    width: '100%',
-                    padding: '7px 10px',
-                    background: 'transparent',
-                    border: 'none',
-                    color: colors.text,
-                    cursor: 'pointer',
-                    borderRadius: '5px',
-                    fontSize: '0.84rem',
-                    textAlign: 'left',
-                  }}
                 >
-                  <FileCode size={15} />
+                  <FileCode size={14} style={{ color: 'var(--text-muted)' }} />
                   Export SPICE Netlist (.cir)
                 </button>
 
-                <div style={{ height: '1px', backgroundColor: colors.border, opacity: 0.25, margin: '4px 6px' }} />
+                <div className="ui-menu-sep" />
 
-                <div style={{ padding: '4px 10px', fontSize: '0.72rem', fontWeight: 700, opacity: 0.65, textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                  <Sparkles size={12} color="var(--signal)" />
-                  Examples
-                </div>
+                <div className="ui-menu-label">Examples</div>
                 {EXAMPLE_CIRCUITS.map((ex) => (
                   <button
                     key={ex.id}
+                    className="ui-menu-item"
                     onClick={() => handleLoadExample(ex)}
                     title={ex.description}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '8px',
-                      width: '100%',
-                      padding: '6px 10px',
-                      background: 'transparent',
-                      border: 'none',
-                      color: colors.text,
-                      cursor: 'pointer',
-                      borderRadius: '5px',
-                      fontSize: '0.82rem',
-                      textAlign: 'left',
-                    }}
+                    style={{ justifyContent: 'space-between' }}
                   >
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</span>
-                    <span style={{ fontSize: '0.68rem', opacity: 0.65, flexShrink: 0 }}>{ex.category}</span>
+                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', flexShrink: 0 }}>{ex.category}</span>
                   </button>
                 ))}
 
-                <div style={{ height: '1px', backgroundColor: colors.border, opacity: 0.25, margin: '4px 6px' }} />
+                <div className="ui-menu-sep" />
 
                 <button
+                  className="ui-menu-item"
                   onClick={() => proteusInputRef.current?.click()}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    width: '100%',
-                    padding: '7px 10px',
-                    background: 'transparent',
-                    border: 'none',
-                    color: colors.text,
-                    cursor: 'pointer',
-                    borderRadius: '5px',
-                    fontSize: '0.84rem',
-                    textAlign: 'left',
-                  }}
                 >
-                  <Upload size={15} />
+                  <Upload size={14} style={{ color: 'var(--text-muted)' }} />
                   Import Proteus (.net / .cir / .pdsprj)…
                 </button>
-                <label style={{ fontSize: '0.78rem', color: colors.text, opacity: 0.85, display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 10px 6px 28px', cursor: 'pointer' }}>
+                <label style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 9px 5px 28px', cursor: 'pointer' }}>
                   <input
                     type="checkbox"
                     checked={importComponentsOnly}
@@ -1717,130 +1523,102 @@ function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
           </div>
 
           <button 
+            className="ui-btn-primary"
             onClick={() => runSimulation({ resetState: true })}
             title="Run Simulation"
-            style={{ padding: '5px 9px', background: 'var(--signal)', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.82rem', whiteSpace: 'nowrap' }}
           >
             Run
           </button>
           <button 
+            className={`ui-btn${autoSimulate ? ' ui-btn-active' : ''}`}
             onClick={() => setAutoSimulate(!autoSimulate)}
-            title="Toggle automatic live simulation"
-            style={{ padding: '5px 8px', background: autoSimulate ? 'var(--tech)' : 'gray', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '0.82rem', whiteSpace: 'nowrap' }}
+            title={autoSimulate ? 'Auto-simulate: ON (click to pause)' : 'Auto-simulate: OFF (click to enable)'}
           >
-            Auto: {autoSimulate ? 'ON' : 'OFF'}
+            <span style={{
+              width: '6px',
+              height: '6px',
+              borderRadius: '50%',
+              backgroundColor: autoSimulate ? 'var(--signal)' : 'var(--text-muted)',
+              flexShrink: 0,
+            }} />
+            Auto
           </button>
           <button
+            className="ui-btn"
             onClick={() => setIsComponentBrowserOpen(true)}
-            style={{
-              padding: '5px 8px',
-              background: 'var(--panel)',
-              color: 'var(--text)',
-              border: `1px solid var(--border)`,
-              borderRadius: '4px',
-              cursor: 'pointer',
-              fontSize: '0.82rem',
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-              whiteSpace: 'nowrap'
-            }}
             title="Browse Component Library & Footprints (Press P or A)"
           >
-            <Cpu size={14} color="var(--signal)" />
-            Parts (P)
+            <Cpu size={14} style={{ color: 'var(--signal)' }} />
+            Parts
           </button>
         </div>
         
         {/* Toolbars Container */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginLeft: 'auto' }}>
-          <div style={{ display: 'flex', gap: '2px', background: colors.toolbarBg, padding: '3px', borderRadius: '5px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1px', background: 'var(--bg-subtle)', border: '1px solid var(--border-subtle)', padding: '0 2px', height: '30px', borderRadius: '5px' }}>
             <button 
-              style={{ padding: '6px', background: 'transparent', color: colors.text, border: 'none', cursor: 'pointer', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              className="ui-btn-ghost"
+              style={{ height: '24px' }}
               onClick={() => useEditorStore.temporal.getState().undo()} title="Undo (Ctrl+Z)"
             >
-              <Undo size={16} />
+              <Undo size={15} />
             </button>
             <button 
-              style={{ padding: '6px', background: 'transparent', color: colors.text, border: 'none', cursor: 'pointer', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              className="ui-btn-ghost"
+              style={{ height: '24px' }}
               onClick={() => useEditorStore.temporal.getState().redo()} title="Redo (Ctrl+Y)"
             >
-              <Redo size={16} />
+              <Redo size={15} />
             </button>
             <button 
-              style={{ padding: '6px', background: 'transparent', color: colors.text, border: 'none', cursor: 'pointer', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              className="ui-btn-ghost"
+              style={{ height: '24px' }}
               onClick={() => rotateSelected()} title="Rotate (R)"
             >
-              <RotateCw size={16} />
+              <RotateCw size={15} />
             </button>
             <button 
-              style={{ padding: '6px', background: 'transparent', color: colors.text, border: 'none', cursor: 'pointer', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              className="ui-btn-ghost"
+              style={{ height: '24px' }}
               onClick={() => mirrorSelected()} title="Flip (M)"
             >
-              <FlipHorizontal size={16} />
+              <FlipHorizontal size={15} />
             </button>
-            <div style={{ width: '1px', background: colors.border, margin: '0 3px' }} />
+            <div style={{ width: '1px', height: '16px', background: 'var(--border-subtle)', margin: '0 2px' }} />
             <button 
-              style={{
-                padding: '6px',
-                background: 'transparent',
-                color: selectedIds.length > 0 ? colors.text : (isDark ? '#585b70' : '#bdc3c7'),
-                border: 'none',
-                cursor: selectedIds.length > 0 ? 'pointer' : 'default',
-                borderRadius: '4px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}
+              className="ui-btn-ghost"
+              style={{ height: '24px' }}
               onClick={() => cutSelected()}
               disabled={selectedIds.length === 0}
               title="Cut (Ctrl+X)"
             >
-              <Scissors size={16} />
+              <Scissors size={15} />
             </button>
             <button 
-              style={{
-                padding: '6px',
-                background: 'transparent',
-                color: selectedIds.length > 0 ? colors.text : (isDark ? '#585b70' : '#bdc3c7'),
-                border: 'none',
-                cursor: selectedIds.length > 0 ? 'pointer' : 'default',
-                borderRadius: '4px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}
+              className="ui-btn-ghost"
+              style={{ height: '24px' }}
               onClick={() => copySelected()}
               disabled={selectedIds.length === 0}
               title="Copy (Ctrl+C)"
             >
-              <Copy size={16} />
+              <Copy size={15} />
             </button>
             <button 
-              style={{
-                padding: '6px',
-                background: 'transparent',
-                color: colors.text,
-                border: 'none',
-                cursor: 'pointer',
-                borderRadius: '4px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}
+              className="ui-btn-ghost"
+              style={{ height: '24px' }}
               onClick={() => paste(getLastCanvasPointerPos() || undefined)}
               title="Paste (Ctrl+V)"
             >
-              <ClipboardPaste size={16} />
+              <ClipboardPaste size={15} />
             </button>
-            <div style={{ width: '1px', background: colors.border, margin: '0 3px' }} />
+            <div style={{ width: '1px', height: '16px', background: 'var(--border-subtle)', margin: '0 2px' }} />
             <button 
-              style={{ padding: '6px', background: 'transparent', color: '#e74c3c', border: 'none', cursor: 'pointer', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              className="ui-btn-danger-ghost"
+              style={{ height: '24px' }}
               onClick={() => setConfirmAction('clear')}
               title="Clear Circuit"
             >
-              <Trash2 size={16} />
+              <Trash2 size={15} />
             </button>
           </div>
           
@@ -1857,48 +1635,49 @@ function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
             />
 
             {showAnalysisSettings && activeAnalysis !== 'op' && (
-              <div style={{ 
-                position: 'absolute', 
-                top: 'calc(100% + 6px)', 
-                right: 0, 
-                background: colors.panelBg, 
-                padding: '15px', 
-                borderRadius: '6px', 
-                boxShadow: '0 4px 12px rgba(0,0,0,0.3)', 
-                zIndex: 1000,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '10px',
-                width: '240px',
-                border: `1px solid ${colors.border}`
-              }}>
-                <h4 style={{ margin: 0, fontSize: '0.9rem', color: colors.text, borderBottom: `1px solid ${colors.border}`, paddingBottom: '5px' }}>
-                  {activeAnalysis === 'interactive' ? 'Interactive Simulation Settings' : (activeAnalysis === 'tran' ? 'Transient Settings' : 'AC Sweep Settings')}
+              <div
+                className="ui-panel"
+                style={{ 
+                  position: 'absolute', 
+                  top: 'calc(100% + 6px)', 
+                  right: 0, 
+                  padding: '12px', 
+                  zIndex: 1000,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
+                  width: '240px',
+                }}
+              >
+                <h4 style={{ margin: 0, fontSize: '0.84rem', fontWeight: 600, color: colors.text, borderBottom: '1px solid var(--border-subtle)', paddingBottom: '6px' }}>
+                  {activeAnalysis === 'interactive' ? 'Simulation Settings' : (activeAnalysis === 'tran' ? 'Transient Settings' : 'AC Sweep Settings')}
                 </h4>
                 
                 {(activeAnalysis === 'tran' || activeAnalysis === 'interactive') && (
                   <>
                     {activeAnalysis === 'interactive' && (
-                      <div style={{ fontSize: '0.75rem', fontWeight: 'bold', color: 'var(--signal)', textTransform: 'uppercase' }}>
-                        Time-Domain / Transient
+                      <div style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                        Transient (.tran)
                       </div>
                     )}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                      <label style={{ fontSize: '0.8rem', color: colors.text }}>Step Time (e.g. 100u)</label>
+                      <label style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Step Time</label>
                       <input 
                         type="text" 
+                        className="ui-input"
                         value={circuit.analyses.find(a => a.kind === 'tran')?.params.step || '100u'} 
                         onChange={(e) => updateAnalysis('tran', { step: e.target.value })}
-                        style={{ padding: '5px', borderRadius: '4px', border: `1px solid ${colors.border}`, backgroundColor: colors.inputBg, color: colors.text }}
+                        style={{ fontFamily: 'var(--font-mono)' }}
                       />
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                      <label style={{ fontSize: '0.8rem', color: colors.text }}>Stop Time (e.g. 10m)</label>
+                      <label style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Stop Time</label>
                       <input 
                         type="text" 
+                        className="ui-input"
                         value={circuit.analyses.find(a => a.kind === 'tran')?.params.stop || '10m'} 
                         onChange={(e) => updateAnalysis('tran', { stop: e.target.value })}
-                        style={{ padding: '5px', borderRadius: '4px', border: `1px solid ${colors.border}`, backgroundColor: colors.inputBg, color: colors.text }}
+                        style={{ fontFamily: 'var(--font-mono)' }}
                       />
                     </div>
                   </>
@@ -1907,16 +1686,16 @@ function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
                 {(activeAnalysis === 'ac' || activeAnalysis === 'interactive') && (
                   <>
                     {activeAnalysis === 'interactive' && (
-                      <div style={{ fontSize: '0.75rem', fontWeight: 'bold', color: 'var(--signal)', textTransform: 'uppercase', marginTop: '6px', borderTop: `1px solid ${colors.border}`, paddingTop: '6px' }}>
-                        Frequency-Domain / AC Sweep
+                      <div style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginTop: '4px', borderTop: '1px solid var(--border-subtle)', paddingTop: '8px' }}>
+                        AC Sweep (.ac)
                       </div>
                     )}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                      <label style={{ fontSize: '0.8rem', color: colors.text }}>Sweep Type</label>
+                      <label style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Sweep Type</label>
                       <select 
+                        className="ui-input"
                         value={circuit.analyses.find(a => a.kind === 'ac')?.params.variation || 'dec'}
                         onChange={(e) => updateAnalysis('ac', { variation: e.target.value })}
-                        style={{ padding: '5px', borderRadius: '4px', border: `1px solid ${colors.border}`, backgroundColor: colors.inputBg, color: colors.text }}
                       >
                         <option value="dec">Decade</option>
                         <option value="oct">Octave</option>
@@ -1924,31 +1703,34 @@ function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
                       </select>
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                      <label style={{ fontSize: '0.8rem', color: colors.text }}>Points / Sweep</label>
+                      <label style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Points / Sweep</label>
                       <input 
                         type="text" 
+                        className="ui-input"
                         value={circuit.analyses.find(a => a.kind === 'ac')?.params.points || '10'} 
                         onChange={(e) => updateAnalysis('ac', { points: e.target.value })}
-                        style={{ padding: '5px', borderRadius: '4px', border: `1px solid ${colors.border}`, backgroundColor: colors.inputBg, color: colors.text }}
+                        style={{ fontFamily: 'var(--font-mono)' }}
                       />
                     </div>
-                    <div style={{ display: 'flex', gap: '10px' }}>
+                    <div style={{ display: 'flex', gap: '8px' }}>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', flex: 1 }}>
-                        <label style={{ fontSize: '0.8rem', color: colors.text }}>Start Freq</label>
+                        <label style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Start Freq</label>
                         <input 
                           type="text" 
+                          className="ui-input"
                           value={circuit.analyses.find(a => a.kind === 'ac')?.params.fstart || '1'} 
                           onChange={(e) => updateAnalysis('ac', { fstart: e.target.value })}
-                          style={{ width: '100%', boxSizing: 'border-box', padding: '5px', borderRadius: '4px', border: `1px solid ${colors.border}`, backgroundColor: colors.inputBg, color: colors.text }}
+                          style={{ width: '100%', fontFamily: 'var(--font-mono)' }}
                         />
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', flex: 1 }}>
-                        <label style={{ fontSize: '0.8rem', color: colors.text }}>Stop Freq</label>
+                        <label style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Stop Freq</label>
                         <input 
                           type="text" 
+                          className="ui-input"
                           value={circuit.analyses.find(a => a.kind === 'ac')?.params.fstop || '1Meg'} 
                           onChange={(e) => updateAnalysis('ac', { fstop: e.target.value })}
-                          style={{ width: '100%', boxSizing: 'border-box', padding: '5px', borderRadius: '4px', border: `1px solid ${colors.border}`, backgroundColor: colors.inputBg, color: colors.text }}
+                          style={{ width: '100%', fontFamily: 'var(--font-mono)' }}
                         />
                       </div>
                     </div>
@@ -1959,50 +1741,38 @@ function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
           </div>
 
           <button 
+            className="ui-btn"
             title={showInstruments ? 'Hide Instruments' : 'Show Instruments'}
             onClick={() => setShowInstruments(!showInstruments)}
-            style={{ padding: '6px 9px', background: colors.toolbarBg, color: colors.text, border: 'none', borderRadius: '5px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px', height: '32px', whiteSpace: 'nowrap' }}
           >
-            {showInstruments ? <EyeOff size={15} /> : <Eye size={15} />}
-            <span style={{ fontSize: '0.78rem', fontWeight: 'bold' }}>
-              Instruments
-            </span>
+            {showInstruments ? <Eye size={14} style={{ color: 'var(--signal)' }} /> : <EyeOff size={14} style={{ color: 'var(--text-muted)' }} />}
+            Instruments
           </button>
 
           <button 
+            className={`ui-btn${activeView === 'breadboard' ? ' ui-btn-active' : ''}`}
             onClick={() => setActiveView(activeView === 'schematic' ? 'breadboard' : 'schematic')}
-            style={{ padding: '6px 9px', background: colors.toolbarBg, color: colors.text, border: 'none', borderRadius: '5px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.78rem', whiteSpace: 'nowrap', height: '32px' }}
+            title="Switch between Schematic and Breadboard view"
           >
             {activeView === 'schematic' ? 'Breadboard' : 'Schematic'}
           </button>
 
           <button 
+            className="ui-btn-ghost"
             onClick={() => useEditorStore.getState().setTheme(theme === 'dark' ? 'light' : 'dark')}
             aria-label="Toggle theme"
             title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            style={{ padding: '6px', background: colors.toolbarBg, color: colors.text, border: 'none', borderRadius: '5px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '32px' }}
           >
-            {isDark ? <Sun size={16} /> : <Moon size={16} />}
+            {isDark ? <Sun size={15} /> : <Moon size={15} />}
           </button>
 
           <button
+            className="ui-btn-ghost"
             onClick={() => setIsHelpOpen(true)}
             title="Quick Guide & Shortcuts (?)"
             aria-label="Help and keyboard shortcuts"
-            style={{
-              padding: '6px',
-              background: colors.toolbarBg,
-              color: colors.text,
-              border: 'none',
-              borderRadius: '5px',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              height: '32px',
-            }}
           >
-            <HelpCircle size={16} />
+            <HelpCircle size={15} />
           </button>
 
           {headerRightSlot}
@@ -2017,74 +1787,67 @@ function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
 
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
         <aside style={{ 
-          width: '70px', 
+          width: '62px', 
           backgroundColor: colors.headerBg, 
-          borderRight: `1px solid ${colors.border}`,
+          borderRight: '1px solid var(--border-subtle)',
           display: 'flex', 
           flexDirection: 'column', 
           alignItems: 'center',
           padding: '10px 0', 
-          gap: '15px',
+          gap: '12px',
           overflow: 'visible'
         }}>
           
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%', alignItems: 'center' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', width: '100%', alignItems: 'center' }}>
             <button 
+              className={`ui-btn-ghost${mode === 'select' ? ' ui-btn-active' : ''}`}
               onClick={() => setMode('select')}
-              style={{ padding: '8px', background: mode === 'select' ? 'var(--highlight)' : 'transparent', border: 'none', color: colors.text, cursor: 'pointer', borderRadius: '5px' }}
+              style={{ width: '38px', height: '38px', padding: 0, color: mode === 'select' ? 'var(--signal)' : colors.text }}
               title="Select / Move"
             >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M 3 3 l 7.07 16.97 2.51-7.39 7.39-2.51 L 3 3 z" />
                 <path d="M 13 13 l 6 6" />
               </svg>
             </button>
             <button 
+              className={`ui-btn-ghost${mode === 'wire' ? ' ui-btn-active' : ''}`}
               onClick={() => setMode('wire')}
-              style={{ padding: '8px', background: mode === 'wire' ? 'var(--highlight)' : 'transparent', border: 'none', color: colors.text, cursor: 'pointer', borderRadius: '5px' }}
+              style={{ width: '38px', height: '38px', padding: 0, color: mode === 'wire' ? 'var(--signal)' : colors.text }}
               title="Draw Wire"
             >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M 5 9 L 19 9" />
                 <circle cx="5" cy="9" r="2" fill="currentColor" />
                 <circle cx="19" cy="9" r="2" fill="currentColor" />
               </svg>
             </button>
             <button 
+              className={`ui-btn-ghost${mode === 'probe' ? ' ui-btn-active' : ''}`}
               onClick={() => setMode('probe')}
-              style={{ padding: '8px', background: mode === 'probe' ? 'var(--highlight)' : 'transparent', border: 'none', color: colors.text, cursor: 'pointer', borderRadius: '5px' }}
+              style={{ width: '38px', height: '38px', padding: 0, color: mode === 'probe' ? 'var(--signal)' : colors.text }}
               title="Add Probe"
             >
-              <ProbeMenuIcon size={20} color={colors.text} />
+              <ProbeMenuIcon size={19} color={mode === 'probe' ? 'var(--signal)' : colors.text} />
             </button>
           </div>
 
-          <div style={{ width: '80%', height: '1px', backgroundColor: colors.border }} />
+          <div style={{ width: '62%', height: '1px', backgroundColor: 'var(--border-subtle)' }} />
 
           <button 
+            className={`ui-btn${isComponentBrowserOpen ? ' ui-btn-active' : ''}`}
             onClick={() => setIsComponentBrowserOpen(true)}
-            style={{ 
-              padding: '8px', 
-              background: isComponentBrowserOpen ? 'var(--highlight)' : 'transparent', 
-              border: `1px solid var(--border)`, 
-              color: colors.text, 
-              cursor: 'pointer', 
-              borderRadius: '5px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              width: '38px',
-              height: '38px'
-            }}
+            style={{ width: '38px', height: '38px', padding: 0 }}
             title="Browse Component Library (P / A)"
           >
-            <BookOpen size={18} color="var(--signal)" />
+            <BookOpen size={17} style={{ color: 'var(--signal)' }} />
           </button>
 
-          <div ref={componentsContainerRef} style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px', width: '100%', alignItems: 'center', overflow: 'visible' }}>
+          <div ref={componentsContainerRef} style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px', width: '100%', alignItems: 'center', overflow: 'visible' }}>
             {Object.entries(ComponentLibrary).slice(0, maxVisibleComponents).map(([type, comp]) => (
               <button 
                 key={type}
+                className={`ui-btn-ghost${mode === 'place' && componentToPlace === type ? ' ui-btn-active' : ''}`}
                 title={`Place ${comp.name || type}`}
                 draggable
                 onDragStart={(e) => {
@@ -2095,18 +1858,14 @@ function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
                   setMode('place', type);
                 }}
                 style={{
-                  background: mode === 'place' && componentToPlace === type ? 'var(--highlight)' : 'transparent',
-                  border: 'none',
-                  color: colors.text,
-                  padding: '8px',
-                  borderRadius: '5px',
+                  width: '38px',
+                  height: '38px',
+                  padding: 0,
                   cursor: 'grab',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
+                  color: mode === 'place' && componentToPlace === type ? 'var(--signal)' : colors.text,
                 }}
               >
-                <div style={{ transform: 'scale(1.2)', transformOrigin: 'center', display: 'flex' }}>
+                <div style={{ transform: 'scale(1.1)', transformOrigin: 'center', display: 'flex' }}>
                   {activeView === 'breadboard' ? (PhysicalComponentIcons[type] || ComponentIcons[type] || renderGenericIcon(type.slice(0, 4).toUpperCase())) : (ComponentIcons[type] || renderGenericIcon(type.slice(0, 4).toUpperCase()))}
                 </div>
               </button>
@@ -2115,57 +1874,51 @@ function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
             {Object.keys(ComponentLibrary).length > maxVisibleComponents && (
             <div ref={moreComponentsRef} style={{ position: 'relative' }}>
               <button 
+                className={`ui-btn-ghost${showMoreComponents ? ' ui-btn-active' : ''}`}
                 onClick={() => setShowMoreComponents(!showMoreComponents)}
-                style={{ padding: '8px', background: showMoreComponents ? 'var(--highlight)' : 'transparent', border: 'none', color: colors.text, cursor: 'pointer', borderRadius: '5px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                style={{ width: '38px', height: '38px', padding: 0 }}
                 title="More Components"
               >
-                <MoreHorizontal size={20} />
+                <MoreHorizontal size={19} />
               </button>
 
               {showMoreComponents && (
-                <div style={{
-                  position: 'absolute',
-                  left: '100%',
-                  bottom: '0',
-                  marginLeft: '15px',
-                  background: colors.panelBg,
-                  border: `1px solid ${colors.border}`,
-                  borderRadius: '8px',
-                  padding: '12px',
-                  width: '260px',
-                  maxHeight: 'min(520px, calc(100vh - 120px))',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '8px',
-                  zIndex: 1000,
-                  boxShadow: '0 8px 24px rgba(0,0,0,0.3)',
-                  boxSizing: 'border-box'
-                }}>
+                <div
+                  className="ui-panel"
+                  style={{
+                    position: 'absolute',
+                    left: '100%',
+                    bottom: '0',
+                    marginLeft: '12px',
+                    padding: '10px',
+                    width: '260px',
+                    maxHeight: 'min(520px, calc(100vh - 120px))',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px',
+                    zIndex: 1000,
+                  }}
+                >
                   {/* Popover Header */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `1px solid ${colors.border}`, paddingBottom: '6px' }}>
-                    <span style={{ fontSize: '0.75rem', fontWeight: 600, color: colors.text, opacity: 0.8, letterSpacing: '0.5px' }}>
-                      COMPONENTS ({Object.keys(ComponentLibrary).length - maxVisibleComponents})
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '6px' }}>
+                    <span className="ui-menu-label" style={{ padding: 0 }}>
+                      Components ({Object.keys(ComponentLibrary).length - maxVisibleComponents})
                     </span>
                     <button
+                      className="ui-btn-ghost"
                       onClick={() => {
                         setShowMoreComponents(false);
                         setIsComponentBrowserOpen(true);
                       }}
                       style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: 'var(--highlight)',
-                        fontSize: '0.75rem',
-                        cursor: 'pointer',
-                        padding: '2px 4px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        borderRadius: '3px'
+                        color: 'var(--signal)',
+                        fontSize: '0.74rem',
+                        height: '24px',
+                        padding: '0 6px',
                       }}
                       title="Open Full Component Library Browser"
                     >
-                      <BookOpen size={13} />
+                      <BookOpen size={12} />
                       <span>Catalog</span>
                     </button>
                   </div>
@@ -2239,27 +1992,25 @@ function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
             isOpen={isDcPanelOpen}
             onToggle={() => setIsDcPanelOpen(!isDcPanelOpen)}
             colors={colors}
-            isDark={isDark}
             simFlash={simFlash}
           />
         )}
 
         {/* Custom Models Panel */}
-        <div style={{ 
-          position: 'absolute', 
-          bottom: '20px', 
-          right: '20px', 
-          background: colors.panelBg, 
-          padding: isCustomModelsOpen ? '10px' : '6px 12px', 
-          borderRadius: '5px', 
-          boxShadow: '0 2px 8px rgba(0,0,0,0.2)', 
-          zIndex: 10, 
-          width: isCustomModelsOpen ? '300px' : 'auto', 
-          display: 'flex', 
-          flexDirection: 'column', 
-          gap: '8px',
-          border: `1px solid ${colors.border}`
-        }}>
+        <div
+          className="ui-panel"
+          style={{ 
+            position: 'absolute', 
+            bottom: '20px', 
+            right: '20px', 
+            padding: isCustomModelsOpen ? '10px 12px' : '6px 12px', 
+            zIndex: 10, 
+            width: isCustomModelsOpen ? '300px' : 'auto', 
+            display: 'flex', 
+            flexDirection: 'column', 
+            gap: '8px',
+          }}
+        >
           <div 
             onClick={() => setIsCustomModelsOpen(!isCustomModelsOpen)}
             style={{ 
@@ -2271,28 +2022,30 @@ function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
               gap: '8px'
             }}
           >
-            <h4 style={{ margin: 0, fontSize: '0.85rem', color: colors.text, display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <h4 style={{ margin: 0, fontSize: '0.8rem', fontWeight: 600, color: colors.text, display: 'flex', alignItems: 'center', gap: '6px' }}>
               <span>Custom SPICE Directives</span>
               {customModelsInput.trim().length > 0 && !isCustomModelsOpen && (
                 <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--signal)' }} />
               )}
             </h4>
-            <div style={{ color: colors.text, opacity: 0.7, display: 'flex', alignItems: 'center' }}>
-              {isCustomModelsOpen ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+            <div style={{ color: 'var(--text-muted)', display: 'flex', alignItems: 'center' }}>
+              {isCustomModelsOpen ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
             </div>
           </div>
 
           {isCustomModelsOpen && (
             <>
               <textarea
+                className="ui-input"
                 value={customModelsInput}
                 onChange={(e) => setCustomModelsInput(e.target.value)}
                 placeholder=".model MY_DIODE D(...)"
-                style={{ width: '100%', height: '80px', padding: '5px', boxSizing: 'border-box', fontFamily: 'monospace', fontSize: '0.8rem', border: `1px solid ${colors.border}`, borderRadius: '4px', resize: 'vertical', backgroundColor: colors.inputBg, color: colors.text }}
+                style={{ width: '100%', height: '80px', fontFamily: 'var(--font-mono)', fontSize: '0.78rem', resize: 'vertical' }}
               />
               <button
+                className="ui-btn-primary"
                 onClick={() => setCustomModels(customModelsInput)}
-                style={{ padding: '6px 10px', background: 'var(--signal)', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '0.85rem', alignSelf: 'flex-end', fontWeight: 'bold' }}
+                style={{ alignSelf: 'flex-end' }}
               >
                 Apply
               </button>
@@ -2349,37 +2102,31 @@ function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
           justifyContent: 'center',
           zIndex: 10000
         }}>
-          <div style={{
-            backgroundColor: theme === 'dark' ? '#2a2a2a' : '#fff',
-            color: theme === 'dark' ? '#eee' : '#333',
-            borderRadius: '8px',
-            padding: '24px',
-            maxWidth: '500px',
-            width: '90%',
-            maxHeight: '60vh',
-            overflow: 'auto',
-            boxShadow: '0 8px 32px rgba(0,0,0,0.3)'
-          }}>
-            <h3 style={{ margin: '0 0 12px 0', color: '#e67e22' }}>⚠️ Import Warnings</h3>
-            <p style={{ margin: '0 0 12px 0', fontSize: '14px', opacity: 0.8 }}>
+          <div
+            className="ui-panel"
+            style={{
+              padding: '20px 24px',
+              maxWidth: '500px',
+              width: '90%',
+              maxHeight: '60vh',
+              overflow: 'auto',
+            }}
+          >
+            <h3 style={{ margin: '0 0 10px 0', fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-primary)' }}>
+              <AlertTriangle size={17} color="#e67e22" />
+              Import Warnings
+            </h3>
+            <p style={{ margin: '0 0 12px 0', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
               The following items from the imported design file could not be mapped:
             </p>
-            <ul style={{ margin: '0 0 16px 0', paddingLeft: '20px', fontSize: '13px', lineHeight: '1.6' }}>
+            <ul style={{ margin: '0 0 16px 0', paddingLeft: '20px', fontSize: '0.8rem', lineHeight: '1.6' }}>
               {Array.from(new Set(importWarnings)).map((w, i) => (
-                <li key={i} style={{ fontFamily: 'monospace' }}>{w}</li>
+                <li key={i} style={{ fontFamily: 'var(--font-mono)' }}>{w}</li>
               ))}
             </ul>
             <button
+              className="ui-btn-primary"
               onClick={() => setImportWarnings(null)}
-              style={{
-                padding: '8px 20px',
-                backgroundColor: '#3498db',
-                color: '#fff',
-                border: 'none',
-                borderRadius: '4px',
-                cursor: 'pointer',
-                fontSize: '14px'
-              }}
             >
               OK
             </button>

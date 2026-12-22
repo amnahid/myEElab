@@ -17,18 +17,17 @@ const ToastItem: React.FC<{
   toast: ToastMessage;
   onDismiss: (id: string) => void;
   theme: 'light' | 'dark';
-}> = ({ toast, onDismiss, theme }) => {
+}> = ({ toast, onDismiss }) => {
   useEffect(() => {
     const timer = setTimeout(() => onDismiss(toast.id), 4200);
     return () => clearTimeout(timer);
   }, [toast.id, onDismiss]);
 
-  const isDark = theme === 'dark';
   const accentMap: Record<ToastMessage['kind'], string> = {
-    success: '#2ecc71',
-    error: '#e74c3c',
-    warning: '#e67e22',
-    info: '#367985',
+    success: '#367985',
+    error: '#d9534f',
+    warning: '#c9822b',
+    info: '#5A8796',
   };
   const Icon =
     toast.kind === 'success'
@@ -45,17 +44,17 @@ const ToastItem: React.FC<{
       style={{
         display: 'flex',
         alignItems: 'center',
-        gap: '10px',
-        padding: '10px 14px',
-        borderRadius: '8px',
-        backgroundColor: isDark ? '#323A3F' : '#FFFFFF',
-        color: isDark ? '#EEEAE4' : '#30383E',
-        border: `1px solid ${accentMap[toast.kind]}`,
-        borderLeft: `4px solid ${accentMap[toast.kind]}`,
-        boxShadow: '0 6px 20px rgba(0,0,0,0.28)',
-        minWidth: '240px',
+        gap: '9px',
+        padding: '9px 12px',
+        borderRadius: '6px',
+        backgroundColor: 'var(--bg-elevated)',
+        color: 'var(--text-primary)',
+        border: '1px solid var(--border-subtle)',
+        borderLeft: `3px solid ${accentMap[toast.kind]}`,
+        boxShadow: 'var(--shadow-popover)',
+        minWidth: '220px',
         maxWidth: '400px',
-        fontSize: '0.85rem',
+        fontSize: '0.82rem',
         lineHeight: 1.4,
       }}
     >

@@ -51,16 +51,12 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
       }}
     >
       <div
+        className="ui-panel"
         onClick={(e) => e.stopPropagation()}
         style={{
-          backgroundColor: isDark ? '#323A3F' : '#EEEAE4',
-          color: isDark ? '#EEEAE4' : '#30383E',
-          border: `1px solid ${isDark ? '#4a555c' : '#c0b8ac'}`,
-          borderRadius: '10px',
-          padding: '20px 24px',
-          maxWidth: '420px',
+          padding: '18px 20px',
+          maxWidth: '400px',
           width: '90%',
-          boxShadow: '0 12px 32px rgba(0,0,0,0.35)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>

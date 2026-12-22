@@ -35,7 +35,7 @@ export function resolveExampleProbes(example: ExampleCircuit): Probe[] {
 export const EXAMPLE_CIRCUITS: ExampleCircuit[] = [
   {
     id: 'led-breadboard',
-    name: 'LED + Resistor (Starter)',
+    name: 'LED + Resistor',
     category: 'Starter',
     description: 'Simple 5V DC source driving a red LED through a 220Ω current-limiting resistor. Try switching between Schematic and Breadboard views.',
     recommendedAnalysis: 'interactive',
@@ -43,7 +43,7 @@ export const EXAMPLE_CIRCUITS: ExampleCircuit[] = [
     probeComponent: { componentId: 'ex-led-d1', pinId: '1', color: '#e74c3c', x: 400, y: 200 },
     circuit: {
       id: 'example-led-breadboard',
-      name: 'LED + Resistor (Starter)',
+      name: 'LED + Resistor',
       components: [
         {
           id: 'ex-led-v1',
@@ -312,7 +312,7 @@ export const EXAMPLE_CIRCUITS: ExampleCircuit[] = [
   },
   {
     id: 'bjt-amp',
-    name: 'NPN Common-Emitter Amplifier',
+    name: 'NPN CE Amplifier',
     category: 'Transistors',
     description: '2N3904 voltage-divider biased common-emitter amplifier amplifying a 200mV 1kHz sine input.',
     recommendedAnalysis: 'tran',
@@ -320,7 +320,7 @@ export const EXAMPLE_CIRCUITS: ExampleCircuit[] = [
     probeComponent: { componentId: 'ex-bjt-r5', pinId: '1', color: '#9b59b6', x: 560, y: 240 },
     circuit: {
       id: 'example-bjt-amp',
-      name: 'NPN Common-Emitter Amplifier',
+      name: 'NPN CE Amplifier',
       components: [
         {
           id: 'ex-bjt-v1',
@@ -449,7 +449,7 @@ export const EXAMPLE_CIRCUITS: ExampleCircuit[] = [
   },
   {
     id: 'opamp-sallen-key',
-    name: 'Op-Amp Sallen-Key Low-Pass Filter',
+    name: 'Sallen-Key Low-Pass',
     category: 'Analog',
     description: '2nd-order active Butterworth low-pass filter (fc ≈ 1.5 kHz, -40 dB/dec roll-off) using LM358.',
     recommendedAnalysis: 'ac',
@@ -457,7 +457,7 @@ export const EXAMPLE_CIRCUITS: ExampleCircuit[] = [
     probeComponent: { componentId: 'ex-sk-u1', pinId: '5', color: '#e67e22', x: 500, y: 190 },
     circuit: {
       id: 'example-opamp-sallen-key',
-      name: 'Op-Amp Sallen-Key Low-Pass Filter',
+      name: 'Sallen-Key Low-Pass',
       components: [
         {
           id: 'ex-sk-v1',

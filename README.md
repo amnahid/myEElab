@@ -13,7 +13,7 @@ A browser-based, SPICE-accurate circuit simulator powered by **ngspice (WebAssem
 - **Linked Schematic & Breadboard Views**: Switch between standard schematic symbols and realistic physical parts using the same underlying circuit graph.
 - **Virtual Instruments**: Draggable virtual multimeter (voltage, current, resistance, AC/RMS), oscilloscope window, current probes, and interactive waveform plotter.
 - **Component Library & Custom Models**: Passives, sources, diodes/LEDs/Zeners, BJTs, MOSFETs, op-amps, timers, digital logic ICs, and custom `.model` / `.subckt` / EasyEDA part import.
-- **Local Save, Share, Export & Import**: One-click client-side **Share Link** (compressed `#c=...` URL hash, zero backend), save/load `.myeelab.json` circuit files, export SPICE `.cir` netlists, load built-in verified examples, and import Proteus `.net` / `.cir` (and experimental `.pdsprj`) files.
+- **Local Save, Export & Import**: Save and load `.myeelab.json` circuit files, export SPICE `.cir` netlists, load built-in verified examples, and import Proteus `.net` / `.cir` (and experimental `.pdsprj`) files.
 
 ## Getting Started
 

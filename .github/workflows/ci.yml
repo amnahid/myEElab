@@ -24,8 +24,8 @@ jobs:
 
       - name: Check open-core license boundary
         run: |
-          if grep -rn "@myeelab/cloud\|packages/cloud" packages/core/src/; then
-            echo "Boundary violation: packages/core/src must not reference cloud package."
+          if grep -rn "@myeelab/cloud\|packages/cloud\|fetch(\|XMLHttpRequest\|WebSocket" packages/core/src/; then
+            echo "Boundary violation: packages/core/src must not reference cloud package or make network calls."
             exit 1
           fi
 

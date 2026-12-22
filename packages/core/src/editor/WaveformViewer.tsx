@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import { useEditorStore } from '../store/editorStore';
-import { Minimize2, Maximize2, ZoomIn, ZoomOut, ChevronDown, ChevronUp } from 'lucide-react';
+import { Minimize2, Maximize2, ZoomIn, ZoomOut, ChevronDown, ChevronUp, Activity, TrendingUp } from 'lucide-react';
 
 interface WaveformViewerProps {
   data: {
@@ -262,9 +262,9 @@ export const WaveformViewer: React.FC<WaveformViewerProps> = React.memo(({
     };
   }, [data, acData, probes, theme, height, viewMode, currentTab]);
 
-  const bgColor = theme === 'dark' ? '#20252A' : '#EEEAE4';
-  const textColor = theme === 'dark' ? '#EEEAE4' : '#30383E';
-  const borderColor = theme === 'dark' ? '#323A3F' : '#D0C8B8';
+  const bgColor = 'var(--bg-surface)';
+  const textColor = 'var(--text-primary)';
+  const borderColor = 'var(--border-subtle)';
 
   const isDraggingRef = useRef(false);
   const startYRef = useRef(0);
@@ -311,7 +311,7 @@ export const WaveformViewer: React.FC<WaveformViewerProps> = React.memo(({
       padding: viewMode === 'minimized' ? '6px 16px' : '10px', 
       height: renderHeight, 
       background: bgColor, 
-      borderTop: `2px solid var(--signal)`, 
+      borderTop: '1px solid var(--border-subtle)', 
       position: isFixed ? 'fixed' : 'relative',
       top: isFixed ? 60 : 'auto',
       left: isFixed ? 0 : 'auto',
@@ -344,41 +344,49 @@ export const WaveformViewer: React.FC<WaveformViewerProps> = React.memo(({
       }}>
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
           {activeAnalysis === 'interactive' ? (
-            <div style={{ display: 'flex', gap: '4px', background: theme === 'dark' ? '#181C20' : '#DDD8CE', padding: '3px', borderRadius: '5px' }}>
+            <div style={{ display: 'flex', gap: '2px', background: 'var(--bg-subtle)', border: '1px solid var(--border-subtle)', padding: '2px', borderRadius: '5px' }}>
               <button
                 onClick={() => setCurrentTab('waveforms')}
                 style={{
-                  padding: '3px 10px',
-                  fontSize: '0.8rem',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '3px 9px',
+                  fontSize: '0.78rem',
                   border: 'none',
                   borderRadius: '4px',
                   cursor: 'pointer',
-                  background: currentTab === 'waveforms' ? 'var(--signal)' : 'transparent',
-                  color: currentTab === 'waveforms' ? '#fff' : textColor,
-                  fontWeight: currentTab === 'waveforms' ? 600 : 'normal'
+                  background: currentTab === 'waveforms' ? 'var(--bg-elevated)' : 'transparent',
+                  color: currentTab === 'waveforms' ? 'var(--text-primary)' : 'var(--text-muted)',
+                  fontWeight: currentTab === 'waveforms' ? 600 : 500
                 }}
               >
-                📈 Waveforms (Time)
+                <Activity size={13} style={{ color: currentTab === 'waveforms' ? 'var(--signal)' : 'inherit' }} />
+                Waveforms
               </button>
               <button
                 onClick={() => setCurrentTab('bode')}
                 style={{
-                  padding: '3px 10px',
-                  fontSize: '0.8rem',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '3px 9px',
+                  fontSize: '0.78rem',
                   border: 'none',
                   borderRadius: '4px',
                   cursor: 'pointer',
-                  background: currentTab === 'bode' ? 'var(--signal)' : 'transparent',
-                  color: currentTab === 'bode' ? '#fff' : textColor,
-                  fontWeight: currentTab === 'bode' ? 600 : 'normal'
+                  background: currentTab === 'bode' ? 'var(--bg-elevated)' : 'transparent',
+                  color: currentTab === 'bode' ? 'var(--text-primary)' : 'var(--text-muted)',
+                  fontWeight: currentTab === 'bode' ? 600 : 500
                 }}
               >
-                📊 Frequency (Bode)
+                <TrendingUp size={13} style={{ color: currentTab === 'bode' ? 'var(--signal)' : 'inherit' }} />
+                Bode
               </button>
             </div>
           ) : (
-            <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 600, color: textColor }}>
-              {activeAnalysis === 'ac' ? 'AC Analysis (Bode Plot)' : 'Transient Analysis'}
+            <h3 style={{ margin: 0, fontSize: '0.88rem', fontWeight: 600, color: textColor }}>
+              {activeAnalysis === 'ac' ? 'AC Analysis (Bode)' : 'Transient Analysis'}
             </h3>
           )}
 

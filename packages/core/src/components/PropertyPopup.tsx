@@ -57,18 +57,12 @@ export const PropertyPopup: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) 
   if (!editingComponent && !editingWire) return null;
 
   const isDark = theme === 'dark';
-  const colors = isDark ? {
-    bg: '#323A3F',
-    text: '#EEEAE4',
-    border: '#EEEAE4',
-    inputBg: '#20252A',
-    headerBg: '#262D32',
-  } : {
-    bg: '#E2DCD3',
-    text: '#30383E',
-    border: '#30383E',
-    inputBg: '#EEEAE4',
-    headerBg: '#D0C8B8',
+  const colors = {
+    bg: 'var(--bg-elevated)',
+    text: 'var(--text-primary)',
+    border: 'var(--border-subtle)',
+    inputBg: 'var(--bg-subtle)',
+    headerBg: 'var(--bg-surface)',
   };
 
   const libComp = editingComponent ? ComponentLibrary[editingComponent.type] : null;
@@ -84,8 +78,8 @@ export const PropertyPopup: React.FC<{ theme: 'dark' | 'light' }> = ({ theme }) 
         width: '300px',
         backgroundColor: colors.bg,
         border: `1px solid ${colors.border}`,
-        borderRadius: '8px',
-        boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+        borderRadius: '7px',
+        boxShadow: 'var(--shadow-popover)',
         zIndex: 1000,
         display: 'flex',
         flexDirection: 'column',

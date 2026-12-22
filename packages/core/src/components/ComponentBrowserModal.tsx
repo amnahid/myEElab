@@ -100,21 +100,21 @@ export const ComponentBrowserModal: React.FC<Props> = ({ isOpen, onClose, onSele
 
   const isDark = theme === 'dark';
   const colors = {
-    bg: isDark ? '#1C2127' : '#F6F8FA',
-    modalBg: isDark ? '#232931' : '#FFFFFF',
-    headerBg: isDark ? '#1E232B' : '#FFFFFF',
-    text: isDark ? '#E6EDF3' : '#1F2328',
-    subText: isDark ? '#8D96A0' : '#656D76',
-    border: isDark ? '#373E47' : '#D0D7DE',
-    inputBg: isDark ? '#161B22' : '#FFFFFF',
-    tableHeaderBg: isDark ? '#1A1E24' : '#F6F8FA',
-    tableRowHover: isDark ? '#2A313C' : '#F2F4F7',
-    selectedRow: isDark ? '#1F3A52' : '#DDF4FF',
-    accent: '#2EA043',
-    primary: isDark ? '#2F81F7' : '#0969DA',
-    symbolBg: isDark ? '#1A212A' : '#FFFDF5',
-    chipBody: isDark ? '#151719' : '#22252A',
-    pinColor: isDark ? '#C0C5CC' : '#A0A6AD',
+    bg: isDark ? '#1B2024' : '#EEEAE4',
+    modalBg: isDark ? '#23292E' : '#F5F2EC',
+    headerBg: isDark ? '#1F2429' : '#E5E0D7',
+    text: isDark ? '#EAE6DF' : '#262E33',
+    subText: isDark ? '#828D94' : '#5B6770',
+    border: isDark ? 'rgba(238,234,228,0.11)' : 'rgba(48,56,62,0.15)',
+    inputBg: isDark ? '#1B2024' : '#FFFFFF',
+    tableHeaderBg: isDark ? '#1F2429' : '#E5E0D7',
+    tableRowHover: isDark ? 'rgba(238,234,228,0.06)' : 'rgba(48,56,62,0.06)',
+    selectedRow: isDark ? 'rgba(54,121,133,0.22)' : 'rgba(54,121,133,0.14)',
+    accent: '#367985',
+    primary: '#367985',
+    symbolBg: isDark ? '#1B2024' : '#F8F5EF',
+    chipBody: isDark ? '#15181B' : '#23292E',
+    pinColor: isDark ? '#B4BDBF' : '#8A949A',
   };
 
   const handlePlace = (type: string) => {

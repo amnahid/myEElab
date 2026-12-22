@@ -21,7 +21,7 @@ const SHORTCUTS: { keys: string; action: string }[] = [
   { keys: '?', action: 'Open this Help & Shortcuts guide' },
 ];
 
-export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose, theme }) => {
+export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -37,11 +37,10 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose, theme }) 
 
   if (!isOpen) return null;
 
-  const isDark = theme === 'dark';
-  const bg = isDark ? '#262D32' : '#EEEAE4';
-  const cardBg = isDark ? '#323A3F' : '#E2DCD3';
-  const border = isDark ? '#4a555c' : '#c0b8ac';
-  const text = isDark ? '#EEEAE4' : '#30383E';
+  const bg = 'var(--bg-elevated)';
+  const cardBg = 'var(--bg-surface)';
+  const border = 'var(--border-subtle)';
+  const text = 'var(--text-primary)';
 
   return (
     <div
@@ -118,7 +117,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose, theme }) 
               <li><strong>Live simulation:</strong> ngspice runs automatically in your browser (WebAssembly) whenever Auto is ON — click any component to edit values or toggle switches.</li>
               <li><strong>Probe waveforms:</strong> Select the Probe tool and click any wire/node to plot Transient or AC Bode curves in the bottom scope.</li>
               <li><strong>Dual view &amp; instruments:</strong> Toggle <strong>Breadboard</strong> for physical parts, or add a Multimeter / Oscilloscope from the library.</li>
-              <li><strong>Save, share &amp; export:</strong> Use <strong>File ▾</strong> to load examples, copy a shareable URL link, save/open <code>.myeelab.json</code> files, or export SPICE <code>.cir</code> netlists.</li>
+              <li><strong>Save &amp; export:</strong> Use <strong>File ▾</strong> to load examples, save/open <code>.myeelab.json</code> files, or export SPICE <code>.cir</code> netlists.</li>
             </ul>
           </section>
 
