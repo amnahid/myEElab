@@ -37,18 +37,22 @@ export const Knob: React.FC<KnobProps> = ({ x, y, radius = 15, value, onChange, 
       <Group rotation={angle}>
         <Line points={[0, 0, 0, -radius + 3]} stroke={indicatorStroke} strokeWidth={2} lineCap="round" />
       </Group>
-      {label && (
-        <Text 
-          x={-radius * 1.5} 
-          y={radius + 8} 
-          text={label} 
-          width={radius * 3} 
-          align="center" 
-          fontSize={10} 
-          fontStyle="bold"
-          fill={theme === 'dark' ? '#ecf0f1' : '#7f8c8d'} 
-        />
-      )}
+      {label && (() => {
+        const labelWidth = Math.max(radius * 3, 68);
+        return (
+          <Text
+            x={-labelWidth / 2}
+            y={radius + 8}
+            text={label}
+            width={labelWidth}
+            align="center"
+            fontSize={10}
+            fontStyle="bold"
+            wrap="none"
+            fill={theme === 'dark' ? '#ecf0f1' : '#7f8c8d'}
+          />
+        );
+      })()}
       <Rect
         x={-radius * 1.5} 
         y={-radius * 1.5} 

@@ -25,10 +25,14 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose, theme }) 
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
@@ -114,7 +118,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose, theme }) 
               <li><strong>Live simulation:</strong> ngspice runs automatically in your browser (WebAssembly) whenever Auto is ON — click any component to edit values or toggle switches.</li>
               <li><strong>Probe waveforms:</strong> Select the Probe tool and click any wire/node to plot Transient or AC Bode curves in the bottom scope.</li>
               <li><strong>Dual view &amp; instruments:</strong> Toggle <strong>Breadboard</strong> for physical parts, or add a Multimeter / Oscilloscope from the library.</li>
-              <li><strong>Save &amp; export:</strong> Use <strong>File ▾</strong> to load examples, save/open <code>.myeelab.json</code> files, or export SPICE <code>.cir</code> netlists.</li>
+              <li><strong>Save, share &amp; export:</strong> Use <strong>File ▾</strong> to load examples, copy a shareable URL link, save/open <code>.myeelab.json</code> files, or export SPICE <code>.cir</code> netlists.</li>
             </ul>
           </section>
 

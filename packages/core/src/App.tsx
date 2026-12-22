@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { Canvas, getLastCanvasPointerPos } from './editor/Canvas';
 import { useEditorStore } from './store/editorStore';
 import { useSimulationStore } from './store/simulationStore';
-import { Undo, Redo, RotateCw, FlipHorizontal, Trash2, Eye, EyeOff, MoreHorizontal, Cpu, BookOpen, Copy, Scissors, ClipboardPaste, ChevronUp, ChevronDown, FileText, FolderOpen, Download, FileCode, HelpCircle, Sparkles, Plus, Upload, Sun, Moon } from 'lucide-react';
+import { Undo, Redo, RotateCw, FlipHorizontal, Trash2, Eye, EyeOff, MoreHorizontal, Cpu, BookOpen, Copy, Scissors, ClipboardPaste, ChevronUp, ChevronDown, FileText, FolderOpen, Download, FileCode, HelpCircle, Sparkles, Plus, Upload, Sun, Moon, Share2 } from 'lucide-react';
 import { NetlistGenerator, parseSpiceValue } from './engine/netlist';
 import { WaveformViewer } from './editor/WaveformViewer';
 import { PropertyPopup } from './components/PropertyPopup';
@@ -18,6 +18,7 @@ import { HelpModal } from './components/HelpModal';
 import { ToastContainer, ToastMessage } from './components/Toast';
 import { ConfirmModal } from './components/ConfirmModal';
 import { serializeCircuit, deserializeCircuit } from './models/circuitSerialization';
+import { encodeCircuitToHash, decodeCircuitFromHash, SHARE_HASH_PREFIX } from './models/urlShare';
 import { EXAMPLE_CIRCUITS, ExampleCircuit, resolveExampleProbes } from './examples';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -701,6 +702,34 @@ function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
     };
   }, [isFileMenuOpen]);
 
+  useEffect(() => {
+    const loadFromHash = async () => {
+      const hash = window.location.hash;
+      if (!hash.startsWith(SHARE_HASH_PREFIX)) return;
+      try {
+        const decoded = await decodeCircuitFromHash(hash);
+        if (!decoded) return;
+        setSimError(null);
+        setTranData({ time: [], vectors: {} });
+        setAcData({ freq: [], magnitudes: {}, phases: {} });
+        lastNodeVoltagesRef.current = {};
+        lastStructureSigRef.current = '';
+        useSimulationStore.getState().resetSimulation();
+        loadCircuit(decoded.circuit, {
+          activeAnalysis: decoded.activeAnalysis,
+          activeView: decoded.activeView,
+        });
+        pushToast('success', `Loaded shared circuit: "${decoded.circuit.name}"`);
+      } catch (err: any) {
+        pushToast('error', err?.message || 'Failed to load shared circuit link.');
+      }
+    };
+
+    loadFromHash();
+    window.addEventListener('hashchange', loadFromHash);
+    return () => window.removeEventListener('hashchange', loadFromHash);
+  }, [loadCircuit, pushToast]);
+
   const componentsContainerRef = useRef<HTMLDivElement>(null);
   const [maxVisibleComponents, setMaxVisibleComponents] = useState(6);
 
@@ -1284,6 +1313,33 @@ function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
     pushToast('success', `Saved ${slugifyCircuitName(circuit.name)}.myeelab.json`);
   };
 
+  const handleCopyShareLink = async () => {
+    setIsFileMenuOpen(false);
+    try {
+      const hash = await encodeCircuitToHash(circuit, { activeAnalysis, activeView });
+      const shareUrl = `${window.location.origin}${window.location.pathname}${hash}`;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(shareUrl);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = shareUrl;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      if (shareUrl.length > 16000) {
+        pushToast('warning', 'Share link copied, though it is very long — consider saving .myeelab.json instead.');
+      } else {
+        pushToast('success', 'Share link copied to clipboard!');
+      }
+    } catch (err: any) {
+      pushToast('error', `Failed to create share link: ${err?.message || String(err)}`);
+    }
+  };
+
   const handleExportSpice = () => {
     setIsFileMenuOpen(false);
     try {
@@ -1339,7 +1395,7 @@ function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
         columnGap: '10px',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-          <img src={isDark ? '/logo_dark.svg' : '/logo_light.svg'} alt="myEElab logo" style={{ height: '24px', flexShrink: 0 }} />
+          <img src={`${import.meta.env.BASE_URL}${isDark ? 'logo_dark.svg' : 'logo_light.svg'}`} alt="myEElab logo" style={{ height: '24px', flexShrink: 0 }} />
           <input
             type="text"
             value={circuit.name}
@@ -1484,6 +1540,27 @@ function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
                 >
                   <Download size={15} />
                   Save .myeelab.json
+                </button>
+
+                <button
+                  onClick={handleCopyShareLink}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    width: '100%',
+                    padding: '7px 10px',
+                    background: 'transparent',
+                    border: 'none',
+                    color: colors.text,
+                    cursor: 'pointer',
+                    borderRadius: '5px',
+                    fontSize: '0.84rem',
+                    textAlign: 'left',
+                  }}
+                >
+                  <Share2 size={15} />
+                  Copy Share Link
                 </button>
 
                 <button
