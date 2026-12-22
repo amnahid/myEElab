@@ -1,12 +1,29 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { persist, createJSONStorage } from 'zustand/middleware';
 import { temporal } from 'zundo';
-import { Circuit, ComponentInstance, Wire, Point, Probe, ComponentDefinition, CircuitClipboardPayload, AnalysisConfig } from '../models/circuit';
+import { Circuit, ComponentInstance, Wire, Point, Probe, ComponentDefinition, CircuitClipboardPayload } from '../models/circuit';
 import { ComponentLibrary } from '../engine/library';
 import { generateNextRefDes, reindexRefDes, ensureCircuitRefDes, isUnindexedRefDes, getComponentPrefix } from '../engine/refDes';
+import { EXAMPLE_CIRCUITS, resolveExampleProbes } from '../examples';
 import { v4 as uuidv4 } from 'uuid';
 
 export { generateNextRefDes, reindexRefDes, ensureCircuitRefDes, isUnindexedRefDes, getComponentPrefix };
+
+const memoryStorage: Record<string, string> = {};
+const safeStorage = createJSONStorage(() => {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    return window.localStorage;
+  }
+  return {
+    getItem: (name: string) => (name in memoryStorage ? memoryStorage[name] : null),
+    setItem: (name: string, value: string) => {
+      memoryStorage[name] = value;
+    },
+    removeItem: (name: string) => {
+      delete memoryStorage[name];
+    },
+  };
+});
 
 export function getComponentPinCoords(comp: ComponentInstance, customDefs?: Record<string, ComponentDefinition>): Set<string> {
   const pinCoords = new Set<string>();
@@ -297,34 +314,43 @@ interface EditorState {
   updateAnalysis: (kind: 'interactive' | 'op' | 'tran' | 'ac' | 'dc', params: Record<string, string>) => void;
   setCustomModels: (models: string) => void;
   addProbe: (probe: Probe) => void;
+  loadCircuit: (
+    circuit: Circuit,
+    options?: {
+      probes?: Probe[];
+      activeAnalysis?: 'interactive' | 'op' | 'tran' | 'ac' | 'dc';
+      activeView?: 'schematic' | 'breadboard';
+    }
+  ) => void;
+  setCircuitName: (name: string) => void;
   clearAll: () => void;
   setTheme: (theme: 'light' | 'dark') => void;
 }
+
+const createDefaultStarterState = () => {
+  const starter = EXAMPLE_CIRCUITS[0];
+  return {
+    circuit: JSON.parse(JSON.stringify(starter.circuit)) as Circuit,
+    probes: resolveExampleProbes(starter),
+    activeAnalysis: starter.recommendedAnalysis as EditorState['activeAnalysis'],
+  };
+};
+
+const starterDefaults = createDefaultStarterState();
 
 export const useEditorStore = create<EditorState>()(
   temporal(
     persist(
       (set, get) => ({
-        circuit: {
-          id: uuidv4(),
-          name: 'Untitled',
-          components: [],
-          wires: [],
-          analyses: [
-            { kind: 'tran', params: { step: '100u', stop: '10m' } },
-            { kind: 'ac', params: { variation: 'dec', points: '10', fstart: '1', fstop: '1Meg' } },
-            { kind: 'op', params: {} }
-          ] as AnalysisConfig[],
-          breadboard: { layout: 'half', placements: [], jumperWires: [] }
-        },
+        circuit: starterDefaults.circuit,
         selectedIds: [],
         editingComponentId: null,
         mode: 'select',
         componentToPlace: null,
         stagePos: { x: 0, y: 0 },
         scale: 1,
-        probes: [],
-        activeAnalysis: 'interactive',
+        probes: starterDefaults.probes,
+        activeAnalysis: starterDefaults.activeAnalysis,
         theme: typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
         activeView: 'schematic',
         autoSimulate: true,
@@ -740,6 +766,50 @@ export const useEditorStore = create<EditorState>()(
           probes: [...state.probes, probe]
         })),
 
+        loadCircuit: (circuit, options) => {
+          const cloned: Circuit = JSON.parse(JSON.stringify(circuit));
+          if (!cloned.breadboard) {
+            cloned.breadboard = { layout: 'half', placements: [], jumperWires: [] };
+          }
+          if (!cloned.analyses || cloned.analyses.length === 0) {
+            cloned.analyses = [
+              { kind: 'tran', params: { step: '100u', stop: '10m' } },
+              { kind: 'ac', params: { variation: 'dec', points: '10', fstart: '1', fstop: '1Meg' } },
+              { kind: 'op', params: {} },
+            ];
+          }
+          if (cloned.customComponents) {
+            for (const [typeKey, def] of Object.entries(cloned.customComponents)) {
+              ComponentLibrary[typeKey] = def;
+            }
+          }
+          for (const comp of cloned.components) {
+            if (comp.customDefinition) {
+              ComponentLibrary[comp.type] = comp.customDefinition;
+            }
+          }
+          ensureCircuitRefDes(cloned);
+
+          set((state) => ({
+            circuit: cloned,
+            selectedIds: [],
+            editingComponentId: null,
+            placingBreadboardComponentId: null,
+            placedLegs: {},
+            probes: options?.probes ? options.probes.map((p) => ({ ...p })) : [],
+            activeAnalysis: options?.activeAnalysis ?? state.activeAnalysis,
+            activeView: options?.activeView ?? state.activeView,
+            stagePos: { x: 0, y: 0 },
+            scale: 1,
+          }));
+
+          useEditorStore.temporal?.getState()?.clear();
+        },
+
+        setCircuitName: (name) => set((state) => ({
+          circuit: { ...state.circuit, name }
+        })),
+
         clearAll: () => set({
           circuit: {
             id: uuidv4(),
@@ -775,6 +845,7 @@ export const useEditorStore = create<EditorState>()(
       }),
       {
         name: 'livespice-circuit-storage',
+        storage: safeStorage,
         partialize: (state) => ({ 
           circuit: state.circuit,
           stagePos: state.stagePos,

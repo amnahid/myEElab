@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  core-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check open-core license boundary
+        run: |
+          if grep -rn "@myeelab/cloud\|packages/cloud" packages/core/src/; then
+            echo "Boundary violation: packages/core/src must not reference cloud package."
+            exit 1
+          fi
+
+      - name: Run core tests
+        run: npm test
+
+      - name: Build core package
+        run: npm run build

@@ -54,8 +54,12 @@ if (import.meta.env.DEV) {
   });
 }
 
+import { ErrorBoundary } from './components/ErrorBoundary.tsx'
+
 ReactDOM.createRoot(document.getElementById('app')!).render(
   <React.StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </React.StrictMode>,
 )

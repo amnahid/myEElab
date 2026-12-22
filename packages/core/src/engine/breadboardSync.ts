@@ -5,7 +5,11 @@ import { HOLES, getHolePosition, BOARD_WIDTH, BOARD_HEIGHT } from "../editor/bre
 
 // Determine which group a hole belongs to. Holes in the same group are electrically connected.
 export function getBreadboardGroup(holeId: string): string {
-  // Rails: e.g. "pwr-top-+"
+  // Rails: e.g. "pwr-left-+-0" or "pwr-left---0"
+  const pwrMatch = holeId.match(/^pwr-(left|right)-([+-])-\d+$/);
+  if (pwrMatch) {
+    return `pwr-${pwrMatch[1]}-${pwrMatch[2]}`;
+  }
   if (holeId.startsWith("pwr-")) {
     return holeId;
   }

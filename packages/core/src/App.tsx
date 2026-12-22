@@ -1,8 +1,8 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { Canvas, getLastCanvasPointerPos } from './editor/Canvas';
 import { useEditorStore } from './store/editorStore';
 import { useSimulationStore } from './store/simulationStore';
-import { Undo, Redo, RotateCw, FlipHorizontal, Trash2, Eye, EyeOff, MoreHorizontal, Cpu, BookOpen, Copy, Scissors, ClipboardPaste, ChevronUp, ChevronDown } from 'lucide-react';
+import { Undo, Redo, RotateCw, FlipHorizontal, Trash2, Eye, EyeOff, MoreHorizontal, Cpu, BookOpen, Copy, Scissors, ClipboardPaste, ChevronUp, ChevronDown, FileText, FolderOpen, Download, FileCode, HelpCircle, Sparkles, Plus, Upload, Sun, Moon } from 'lucide-react';
 import { NetlistGenerator, parseSpiceValue } from './engine/netlist';
 import { WaveformViewer } from './editor/WaveformViewer';
 import { PropertyPopup } from './components/PropertyPopup';
@@ -14,6 +14,17 @@ import { ComponentLibrary } from './engine/library';
 import { parseProteusNetlist, parsePdsprjExperimental } from './importers/proteus';
 import { ComponentBrowserModal } from './components/ComponentBrowserModal';
 import { AnalysisModeSelector } from './components/AnalysisModeSelector';
+import { HelpModal } from './components/HelpModal';
+import { ToastContainer, ToastMessage } from './components/Toast';
+import { ConfirmModal } from './components/ConfirmModal';
+import { serializeCircuit, deserializeCircuit } from './models/circuitSerialization';
+import { EXAMPLE_CIRCUITS, ExampleCircuit, resolveExampleProbes } from './examples';
+import { v4 as uuidv4 } from 'uuid';
+
+export interface EditorProps {
+  headerRightSlot?: React.ReactNode;
+  overlaySlot?: React.ReactNode;
+}
 
 const renderGenericIcon = (label: string) => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -610,14 +621,30 @@ const DCOperatingPointPanel: React.FC<DCOperatingPointPanelProps> = React.memo((
   );
 });
 
-function App() {
+function App({ headerRightSlot, overlaySlot }: EditorProps = {}) {
   const [importWarnings, setImportWarnings] = useState<string[] | null>(null);
   const [importComponentsOnly, setImportComponentsOnly] = useState(false);
   const [isComponentBrowserOpen, setIsComponentBrowserOpen] = useState(false);
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [isFileMenuOpen, setIsFileMenuOpen] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<'clear' | 'new' | null>(null);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const fileMenuRef = useRef<HTMLDivElement>(null);
+  const jsonInputRef = useRef<HTMLInputElement>(null);
+  const proteusInputRef = useRef<HTMLInputElement>(null);
+
+  const pushToast = useCallback((kind: ToastMessage['kind'], message: string) => {
+    setToasts((prev) => [...prev, { id: uuidv4(), kind, message }]);
+  }, []);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
   const { mode, setMode, deleteSelected, circuit, rotateSelected, mirrorSelected, componentToPlace, activeAnalysis, setActiveAnalysis, updateAnalysis,
     setCustomModels,
     autoSimulate,
-    setAutoSimulate, probes, clearAll, editingComponentId, activeView, setActiveView,
+    setAutoSimulate, probes, clearAll, loadCircuit, setCircuitName, editingComponentId, activeView, setActiveView,
     showInstruments, setShowInstruments,
     copySelected, cutSelected, paste, duplicateSelected, selectedIds,
     selectAll, moveSelected
@@ -655,6 +682,24 @@ function App() {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [showMoreComponents]);
+
+  useEffect(() => {
+    if (!isFileMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (fileMenuRef.current && !fileMenuRef.current.contains(e.target as Node)) {
+        setIsFileMenuOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsFileMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [isFileMenuOpen]);
 
   const componentsContainerRef = useRef<HTMLDivElement>(null);
   const [maxVisibleComponents, setMaxVisibleComponents] = useState(6);
@@ -1178,6 +1223,8 @@ function App() {
         moveSelected({ x: 0, y: e.shiftKey ? 20 : 10 });
       } else if ((e.key === 'p' || e.key === 'a') && !e.ctrlKey && !e.metaKey) {
         setIsComponentBrowserOpen(true);
+      } else if (e.key === '?' && !e.ctrlKey && !e.metaKey) {
+        setIsHelpOpen(true);
       } else if (e.key === 'z' && (e.ctrlKey || e.metaKey)) {
         if (e.shiftKey) {
           useEditorStore.temporal.getState().redo();
@@ -1193,6 +1240,70 @@ function App() {
   }, [deleteSelected, setMode, rotateSelected, mirrorSelected, copySelected, cutSelected, paste, duplicateSelected, selectAll, moveSelected]);
 
 
+
+  const slugifyCircuitName = (name: string) =>
+    (name || 'circuit')
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-|-$/g, '') || 'circuit';
+
+  const triggerDownload = (filename: string, content: string, mimeType: string) => {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const resetSimOutputs = () => {
+    setSimError(null);
+    setTranData({ time: [], vectors: {} });
+    setAcData({ freq: [], magnitudes: {}, phases: {} });
+    lastNodeVoltagesRef.current = {};
+    lastStructureSigRef.current = '';
+    useSimulationStore.getState().resetSimulation();
+  };
+
+  const handleLoadExample = (example: ExampleCircuit) => {
+    setIsFileMenuOpen(false);
+    resetSimOutputs();
+    loadCircuit(example.circuit, {
+      probes: resolveExampleProbes(example),
+      activeAnalysis: example.recommendedAnalysis,
+      activeView: example.recommendedView,
+    });
+    pushToast('success', `Loaded example: ${example.name}`);
+  };
+
+  const handleSaveJson = () => {
+    setIsFileMenuOpen(false);
+    const json = serializeCircuit(circuit);
+    triggerDownload(`${slugifyCircuitName(circuit.name)}.myeelab.json`, json, 'application/json');
+    pushToast('success', `Saved ${slugifyCircuitName(circuit.name)}.myeelab.json`);
+  };
+
+  const handleExportSpice = () => {
+    setIsFileMenuOpen(false);
+    try {
+      const generator = new NetlistGenerator();
+      const netlist = generator.generate(circuit, activeAnalysis);
+      triggerDownload(`${slugifyCircuitName(circuit.name)}.cir`, netlist, 'text/plain');
+      pushToast('success', `Exported SPICE netlist (${slugifyCircuitName(circuit.name)}.cir)`);
+    } catch (err: any) {
+      pushToast('error', `Failed to export netlist: ${err?.message || String(err)}`);
+    }
+  };
+
+  const handleConfirmClear = () => {
+    const action = confirmAction;
+    setConfirmAction(null);
+    resetSimOutputs();
+    clearAll();
+    useEditorStore.temporal.getState().clear();
+    pushToast('info', action === 'new' ? 'Started a new blank circuit.' : 'Cleared the circuit.');
+  };
 
   const isDark = theme === 'dark';
   
@@ -1218,131 +1329,389 @@ function App() {
         display: 'flex', 
         alignItems: 'center', 
         justifyContent: 'space-between',
-        padding: '10px 20px', 
+        flexWrap: 'wrap',
+        padding: '8px 12px', 
         backgroundColor: colors.headerBg, 
         color: colors.text,
         boxShadow: '0 2px 4px rgba(0,0,0,0.2)',
-        zIndex: 100 
+        zIndex: 100,
+        rowGap: '6px',
+        columnGap: '10px',
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-          <img src={isDark ? '/logo_dark.svg' : '/logo_light.svg'} alt="myEElab logo" style={{ height: '28px' }} />
-          <button 
-            onClick={() => runSimulation({ resetState: true })}
-            style={{ padding: '6px 12px', background: 'var(--signal)', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}
-          >
-            Run Sim
-          </button>
-          <button 
-            onClick={() => setAutoSimulate(!autoSimulate)}
-            style={{ padding: '6px 12px', background: autoSimulate ? 'var(--tech)' : 'gray', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
-          >
-            Auto: {autoSimulate ? 'ON' : 'OFF'}
-          </button>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <label style={{ padding: '6px 12px', background: 'var(--panel)', color: 'var(--text)', border: `1px solid var(--border)`, borderRadius: '4px', cursor: 'pointer', fontSize: '0.9rem', display: 'flex', alignItems: 'center' }}>
-              Import Circuit
-              <input 
-                type="file" 
-                accept=".net,.cir,.pdsprj" 
-                style={{ display: 'none' }}
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  
-                  if (file.name.endsWith('.pdsprj')) {
-                    alert(`Deep Analysis mode active: Extracting raw binary coordinates for components${importComponentsOnly ? ' only' : ' and wires'}.`);
-                    const buffer = await file.arrayBuffer();
-                    try {
-                      const importedCircuit = await parsePdsprjExperimental(buffer, file.name, { componentsOnly: importComponentsOnly });
-                      useEditorStore.setState({ circuit: importedCircuit });
-                      useEditorStore.temporal.getState().clear();
-                      if (importedCircuit.warnings && importedCircuit.warnings.length > 0) {
-                          setImportWarnings(importedCircuit.warnings);
-                      }
-                    } catch (err) {
-                      alert("Failed to parse .pdsprj file.");
-                    }
-                  } else {
-                    const reader = new FileReader();
-                    reader.onload = (ev) => {
-                      if (ev.target?.result) {
-                        const importedCircuit = parseProteusNetlist(ev.target.result as string, file.name);
-                        useEditorStore.setState({ circuit: importedCircuit });
-                        useEditorStore.temporal.getState().clear();
-                      }
-                    };
-                    reader.readAsText(file);
-                  }
-                }}
-              />
-            </label>
-            <label style={{ fontSize: '0.85rem', color: 'var(--text)', display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}>
-              <input 
-                type="checkbox" 
-                checked={importComponentsOnly} 
-                onChange={(e) => setImportComponentsOnly(e.target.checked)} 
-              />
-              Components Only
-            </label>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+          <img src={isDark ? '/logo_dark.svg' : '/logo_light.svg'} alt="myEElab logo" style={{ height: '24px', flexShrink: 0 }} />
+          <input
+            type="text"
+            value={circuit.name}
+            onChange={(e) => setCircuitName(e.target.value)}
+            aria-label="Circuit name"
+            title="Rename circuit"
+            style={{
+              width: '120px',
+              padding: '4px 6px',
+              borderRadius: '4px',
+              border: `1px solid transparent`,
+              backgroundColor: 'transparent',
+              color: colors.text,
+              fontSize: '0.84rem',
+              fontWeight: 600,
+              outline: 'none',
+            }}
+            onFocus={(e) => {
+              e.currentTarget.style.borderColor = colors.border;
+              e.currentTarget.style.backgroundColor = colors.inputBg;
+            }}
+            onBlur={(e) => {
+              e.currentTarget.style.borderColor = 'transparent';
+              e.currentTarget.style.backgroundColor = 'transparent';
+              if (!e.currentTarget.value.trim()) {
+                setCircuitName('Untitled');
+              }
+            }}
+          />
+
+          {/* File Menu */}
+          <div ref={fileMenuRef} style={{ position: 'relative' }}>
             <button
-              onClick={() => setIsComponentBrowserOpen(true)}
+              onClick={() => setIsFileMenuOpen((v) => !v)}
               style={{
-                padding: '6px 14px',
-                background: 'var(--panel)',
+                padding: '5px 8px',
+                background: isFileMenuOpen ? 'var(--highlight)' : 'var(--panel)',
                 color: 'var(--text)',
                 border: `1px solid var(--border)`,
                 borderRadius: '4px',
                 cursor: 'pointer',
-                fontSize: '0.85rem',
+                fontSize: '0.82rem',
                 fontWeight: 600,
                 display: 'flex',
                 alignItems: 'center',
-                gap: '6px'
+                gap: '4px',
+                whiteSpace: 'nowrap',
               }}
-              title="Browse Component Library & Footprints (Press P or A)"
+              title="File, Examples & Export"
             >
-              <Cpu size={16} color="var(--signal)" />
-              Component Library (P)
+              <FileText size={15} />
+              File
+              <ChevronDown size={14} />
             </button>
+
+            {isFileMenuOpen && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 6px)',
+                  left: 0,
+                  width: '280px',
+                  backgroundColor: colors.panelBg,
+                  color: colors.text,
+                  border: `1px solid ${colors.border}`,
+                  borderRadius: '8px',
+                  boxShadow: '0 10px 28px rgba(0,0,0,0.32)',
+                  padding: '6px',
+                  zIndex: 1100,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '2px',
+                }}
+              >
+                <button
+                  onClick={() => {
+                    setIsFileMenuOpen(false);
+                    if (circuit.components.length === 0 && circuit.wires.length === 0) {
+                      resetSimOutputs();
+                      clearAll();
+                      useEditorStore.temporal.getState().clear();
+                    } else {
+                      setConfirmAction('new');
+                    }
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    width: '100%',
+                    padding: '7px 10px',
+                    background: 'transparent',
+                    border: 'none',
+                    color: colors.text,
+                    cursor: 'pointer',
+                    borderRadius: '5px',
+                    fontSize: '0.84rem',
+                    textAlign: 'left',
+                  }}
+                >
+                  <Plus size={15} />
+                  New Blank Circuit
+                </button>
+
+                <button
+                  onClick={() => jsonInputRef.current?.click()}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    width: '100%',
+                    padding: '7px 10px',
+                    background: 'transparent',
+                    border: 'none',
+                    color: colors.text,
+                    cursor: 'pointer',
+                    borderRadius: '5px',
+                    fontSize: '0.84rem',
+                    textAlign: 'left',
+                  }}
+                >
+                  <FolderOpen size={15} />
+                  Open .myeelab.json…
+                </button>
+
+                <button
+                  onClick={handleSaveJson}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    width: '100%',
+                    padding: '7px 10px',
+                    background: 'transparent',
+                    border: 'none',
+                    color: colors.text,
+                    cursor: 'pointer',
+                    borderRadius: '5px',
+                    fontSize: '0.84rem',
+                    textAlign: 'left',
+                  }}
+                >
+                  <Download size={15} />
+                  Save .myeelab.json
+                </button>
+
+                <button
+                  onClick={handleExportSpice}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    width: '100%',
+                    padding: '7px 10px',
+                    background: 'transparent',
+                    border: 'none',
+                    color: colors.text,
+                    cursor: 'pointer',
+                    borderRadius: '5px',
+                    fontSize: '0.84rem',
+                    textAlign: 'left',
+                  }}
+                >
+                  <FileCode size={15} />
+                  Export SPICE Netlist (.cir)
+                </button>
+
+                <div style={{ height: '1px', backgroundColor: colors.border, opacity: 0.25, margin: '4px 6px' }} />
+
+                <div style={{ padding: '4px 10px', fontSize: '0.72rem', fontWeight: 700, opacity: 0.65, textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                  <Sparkles size={12} color="var(--signal)" />
+                  Examples
+                </div>
+                {EXAMPLE_CIRCUITS.map((ex) => (
+                  <button
+                    key={ex.id}
+                    onClick={() => handleLoadExample(ex)}
+                    title={ex.description}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '8px',
+                      width: '100%',
+                      padding: '6px 10px',
+                      background: 'transparent',
+                      border: 'none',
+                      color: colors.text,
+                      cursor: 'pointer',
+                      borderRadius: '5px',
+                      fontSize: '0.82rem',
+                      textAlign: 'left',
+                    }}
+                  >
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ex.name}</span>
+                    <span style={{ fontSize: '0.68rem', opacity: 0.65, flexShrink: 0 }}>{ex.category}</span>
+                  </button>
+                ))}
+
+                <div style={{ height: '1px', backgroundColor: colors.border, opacity: 0.25, margin: '4px 6px' }} />
+
+                <button
+                  onClick={() => proteusInputRef.current?.click()}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    width: '100%',
+                    padding: '7px 10px',
+                    background: 'transparent',
+                    border: 'none',
+                    color: colors.text,
+                    cursor: 'pointer',
+                    borderRadius: '5px',
+                    fontSize: '0.84rem',
+                    textAlign: 'left',
+                  }}
+                >
+                  <Upload size={15} />
+                  Import Proteus (.net / .cir / .pdsprj)…
+                </button>
+                <label style={{ fontSize: '0.78rem', color: colors.text, opacity: 0.85, display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 10px 6px 28px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={importComponentsOnly}
+                    onChange={(e) => setImportComponentsOnly(e.target.checked)}
+                  />
+                  Components only (.pdsprj)
+                </label>
+              </div>
+            )}
+
+            {/* Hidden file inputs */}
+            <input
+              ref={jsonInputRef}
+              type="file"
+              accept=".json,.myeelab.json"
+              style={{ display: 'none' }}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file) return;
+                try {
+                  const text = await file.text();
+                  const loaded = deserializeCircuit(text);
+                  setIsFileMenuOpen(false);
+                  resetSimOutputs();
+                  loadCircuit(loaded);
+                  pushToast('success', `Opened "${loaded.name}"`);
+                } catch (err: any) {
+                  pushToast('error', err?.message || 'Failed to open circuit file.');
+                }
+              }}
+            />
+            <input
+              ref={proteusInputRef}
+              type="file"
+              accept=".net,.cir,.pdsprj"
+              style={{ display: 'none' }}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file) return;
+                setIsFileMenuOpen(false);
+
+                if (file.name.toLowerCase().endsWith('.pdsprj')) {
+                  pushToast(
+                    'info',
+                    `Importing .pdsprj (${importComponentsOnly ? 'components only' : 'components & wires'})…`
+                  );
+                  try {
+                    const buffer = await file.arrayBuffer();
+                    const importedCircuit = await parsePdsprjExperimental(buffer, file.name, {
+                      componentsOnly: importComponentsOnly,
+                    });
+                    resetSimOutputs();
+                    loadCircuit(importedCircuit);
+                    if (importedCircuit.warnings && importedCircuit.warnings.length > 0) {
+                      setImportWarnings(importedCircuit.warnings);
+                    }
+                    pushToast('success', `Imported "${importedCircuit.name}"`);
+                  } catch (err: any) {
+                    pushToast('error', err?.message || 'Failed to parse .pdsprj file.');
+                  }
+                } else {
+                  try {
+                    const text = await file.text();
+                    const importedCircuit = parseProteusNetlist(text, file.name);
+                    resetSimOutputs();
+                    loadCircuit(importedCircuit);
+                    pushToast('success', `Imported "${importedCircuit.name}"`);
+                  } catch (err: any) {
+                    pushToast('error', err?.message || 'Failed to parse netlist file.');
+                  }
+                }
+              }}
+            />
           </div>
+
+          <button 
+            onClick={() => runSimulation({ resetState: true })}
+            title="Run Simulation"
+            style={{ padding: '5px 9px', background: 'var(--signal)', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.82rem', whiteSpace: 'nowrap' }}
+          >
+            Run
+          </button>
+          <button 
+            onClick={() => setAutoSimulate(!autoSimulate)}
+            title="Toggle automatic live simulation"
+            style={{ padding: '5px 8px', background: autoSimulate ? 'var(--tech)' : 'gray', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '0.82rem', whiteSpace: 'nowrap' }}
+          >
+            Auto: {autoSimulate ? 'ON' : 'OFF'}
+          </button>
+          <button
+            onClick={() => setIsComponentBrowserOpen(true)}
+            style={{
+              padding: '5px 8px',
+              background: 'var(--panel)',
+              color: 'var(--text)',
+              border: `1px solid var(--border)`,
+              borderRadius: '4px',
+              cursor: 'pointer',
+              fontSize: '0.82rem',
+              fontWeight: 600,
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              whiteSpace: 'nowrap'
+            }}
+            title="Browse Component Library & Footprints (Press P or A)"
+          >
+            <Cpu size={14} color="var(--signal)" />
+            Parts (P)
+          </button>
         </div>
         
         {/* Toolbars Container */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-          <div style={{ display: 'flex', gap: '5px', background: colors.toolbarBg, padding: '5px', borderRadius: '5px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginLeft: 'auto' }}>
+          <div style={{ display: 'flex', gap: '2px', background: colors.toolbarBg, padding: '3px', borderRadius: '5px' }}>
             <button 
-              style={{ padding: '8px', background: 'transparent', color: colors.text, border: 'none', cursor: 'pointer', borderRadius: '5px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              style={{ padding: '6px', background: 'transparent', color: colors.text, border: 'none', cursor: 'pointer', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
               onClick={() => useEditorStore.temporal.getState().undo()} title="Undo (Ctrl+Z)"
             >
-              <Undo size={18} />
+              <Undo size={16} />
             </button>
             <button 
-              style={{ padding: '8px', background: 'transparent', color: colors.text, border: 'none', cursor: 'pointer', borderRadius: '5px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              style={{ padding: '6px', background: 'transparent', color: colors.text, border: 'none', cursor: 'pointer', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
               onClick={() => useEditorStore.temporal.getState().redo()} title="Redo (Ctrl+Y)"
             >
-              <Redo size={18} />
+              <Redo size={16} />
             </button>
             <button 
-              style={{ padding: '8px', background: 'transparent', color: colors.text, border: 'none', cursor: 'pointer', borderRadius: '5px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              style={{ padding: '6px', background: 'transparent', color: colors.text, border: 'none', cursor: 'pointer', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
               onClick={() => rotateSelected()} title="Rotate (R)"
             >
-              <RotateCw size={18} />
+              <RotateCw size={16} />
             </button>
             <button 
-              style={{ padding: '8px', background: 'transparent', color: colors.text, border: 'none', cursor: 'pointer', borderRadius: '5px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              style={{ padding: '6px', background: 'transparent', color: colors.text, border: 'none', cursor: 'pointer', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
               onClick={() => mirrorSelected()} title="Flip (M)"
             >
-              <FlipHorizontal size={18} />
+              <FlipHorizontal size={16} />
             </button>
-            <div style={{ width: '1px', background: colors.border, margin: '0 5px' }} />
+            <div style={{ width: '1px', background: colors.border, margin: '0 3px' }} />
             <button 
               style={{
-                padding: '8px',
+                padding: '6px',
                 background: 'transparent',
                 color: selectedIds.length > 0 ? colors.text : (isDark ? '#585b70' : '#bdc3c7'),
                 border: 'none',
                 cursor: selectedIds.length > 0 ? 'pointer' : 'default',
-                borderRadius: '5px',
+                borderRadius: '4px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center'
@@ -1351,16 +1720,16 @@ function App() {
               disabled={selectedIds.length === 0}
               title="Cut (Ctrl+X)"
             >
-              <Scissors size={18} />
+              <Scissors size={16} />
             </button>
             <button 
               style={{
-                padding: '8px',
+                padding: '6px',
                 background: 'transparent',
                 color: selectedIds.length > 0 ? colors.text : (isDark ? '#585b70' : '#bdc3c7'),
                 border: 'none',
                 cursor: selectedIds.length > 0 ? 'pointer' : 'default',
-                borderRadius: '5px',
+                borderRadius: '4px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center'
@@ -1369,16 +1738,16 @@ function App() {
               disabled={selectedIds.length === 0}
               title="Copy (Ctrl+C)"
             >
-              <Copy size={18} />
+              <Copy size={16} />
             </button>
             <button 
               style={{
-                padding: '8px',
+                padding: '6px',
                 background: 'transparent',
                 color: colors.text,
                 border: 'none',
                 cursor: 'pointer',
-                borderRadius: '5px',
+                borderRadius: '4px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center'
@@ -1386,23 +1755,19 @@ function App() {
               onClick={() => paste(getLastCanvasPointerPos() || undefined)}
               title="Paste (Ctrl+V)"
             >
-              <ClipboardPaste size={18} />
+              <ClipboardPaste size={16} />
             </button>
-            <div style={{ width: '1px', background: colors.border, margin: '0 5px' }} />
+            <div style={{ width: '1px', background: colors.border, margin: '0 3px' }} />
             <button 
-              style={{ padding: '8px', background: 'transparent', color: '#e74c3c', border: 'none', cursor: 'pointer', borderRadius: '5px' }}
-              onClick={() => {
-                if (window.confirm("Are you sure you want to clear the entire circuit?")) {
-                  clearAll();
-                  useEditorStore.temporal.getState().clear();
-                }
-              }} title="Clear Circuit"
+              style={{ padding: '6px', background: 'transparent', color: '#e74c3c', border: 'none', cursor: 'pointer', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              onClick={() => setConfirmAction('clear')}
+              title="Clear Circuit"
             >
-              <Trash2 size={18} />
+              <Trash2 size={16} />
             </button>
           </div>
           
-          <div style={{ display: 'flex', gap: '10px', alignItems: 'center', marginLeft: 'auto', position: 'relative' }}>
+          <div style={{ display: 'flex', gap: '6px', alignItems: 'center', position: 'relative' }}>
             <AnalysisModeSelector
               activeAnalysis={activeAnalysis}
               onSelectMode={(mode) => {
@@ -1519,27 +1884,51 @@ function App() {
           <button 
             title={showInstruments ? 'Hide Instruments' : 'Show Instruments'}
             onClick={() => setShowInstruments(!showInstruments)}
-            style={{ padding: '8px 12px', background: colors.toolbarBg, color: colors.text, border: 'none', borderRadius: '5px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', height: '34px' }}
+            style={{ padding: '6px 9px', background: colors.toolbarBg, color: colors.text, border: 'none', borderRadius: '5px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px', height: '32px', whiteSpace: 'nowrap' }}
           >
-            {showInstruments ? <EyeOff size={18} /> : <Eye size={18} />}
-            <span style={{ fontSize: '0.8rem', fontWeight: 'bold' }}>
-              {showInstruments ? 'Hide Instruments' : 'Show Instruments'}
+            {showInstruments ? <EyeOff size={15} /> : <Eye size={15} />}
+            <span style={{ fontSize: '0.78rem', fontWeight: 'bold' }}>
+              Instruments
             </span>
           </button>
 
           <button 
             onClick={() => setActiveView(activeView === 'schematic' ? 'breadboard' : 'schematic')}
-            style={{ padding: '8px', background: colors.toolbarBg, color: colors.text, border: 'none', borderRadius: '5px', cursor: 'pointer', fontWeight: 'bold' }}
+            style={{ padding: '6px 9px', background: colors.toolbarBg, color: colors.text, border: 'none', borderRadius: '5px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.78rem', whiteSpace: 'nowrap', height: '32px' }}
           >
-            Go to {activeView === 'schematic' ? 'Breadboard' : 'Schematic'}
+            {activeView === 'schematic' ? 'Breadboard' : 'Schematic'}
           </button>
 
           <button 
             onClick={() => useEditorStore.getState().setTheme(theme === 'dark' ? 'light' : 'dark')}
-            style={{ padding: '8px', background: colors.toolbarBg, color: colors.text, border: 'none', borderRadius: '5px', cursor: 'pointer' }}
+            aria-label="Toggle theme"
+            title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            style={{ padding: '6px', background: colors.toolbarBg, color: colors.text, border: 'none', borderRadius: '5px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '32px' }}
           >
-            {isDark ? 'Light Mode' : 'Dark Mode'}
+            {isDark ? <Sun size={16} /> : <Moon size={16} />}
           </button>
+
+          <button
+            onClick={() => setIsHelpOpen(true)}
+            title="Quick Guide & Shortcuts (?)"
+            aria-label="Help and keyboard shortcuts"
+            style={{
+              padding: '6px',
+              background: colors.toolbarBg,
+              color: colors.text,
+              border: 'none',
+              borderRadius: '5px',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              height: '32px',
+            }}
+          >
+            <HelpCircle size={16} />
+          </button>
+
+          {headerRightSlot}
         </div>
       </header>
 
@@ -1928,6 +2317,27 @@ function App() {
         onSelectComponent={(type) => setMode('place', type)}
         theme={theme}
       />
+
+      <HelpModal
+        isOpen={isHelpOpen}
+        onClose={() => setIsHelpOpen(false)}
+        theme={theme}
+      />
+
+      <ConfirmModal
+        isOpen={confirmAction !== null}
+        title={confirmAction === 'new' ? 'Start New Blank Circuit?' : 'Clear Entire Circuit?'}
+        message="This will remove all components, wires, and probes from the current workspace."
+        confirmLabel={confirmAction === 'new' ? 'New Circuit' : 'Clear Circuit'}
+        danger
+        onConfirm={handleConfirmClear}
+        onCancel={() => setConfirmAction(null)}
+        theme={theme}
+      />
+
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} theme={theme} />
+
+      {overlaySlot}
     </div>
   );
 }

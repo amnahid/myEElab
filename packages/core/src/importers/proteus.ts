@@ -529,8 +529,7 @@ export async function parsePdsprjExperimental(buffer: ArrayBuffer, circuitName: 
     
     } catch (err: any) {
     console.error("Failed to parse .pdsprj as zip archive", err);
-    window.alert("Parse error: " + (err.message || err.toString()));
-    throw new Error("Invalid or unsupported .pdsprj format");
+    throw new Error("Invalid or unsupported .pdsprj format: " + (err?.message || String(err)));
   }
 
   const warnings = unparsedRefs.length > 0 

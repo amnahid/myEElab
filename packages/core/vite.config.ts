@@ -13,7 +13,7 @@ const loggerPlugin = () => ({
         req.on('end', () => {
           try {
             const logs = JSON.parse(body)
-            const logFile = path.resolve(__dirname, 'debug.log')
+            const logFile = path.resolve(import.meta.dirname, 'debug.log')
             const lines = logs.map((log: any) => `[${new Date().toISOString()}] [${log.level}] ${log.messages.join(' ')}`).join('\n') + '\n'
             fs.appendFileSync(logFile, lines)
           } catch (e) {}

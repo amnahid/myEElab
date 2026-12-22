@@ -6,6 +6,11 @@
     "packages/*",
     "apps/*"
   ],
+  "scripts": {
+    "dev": "npm run dev --workspace=@livespice/core",
+    "build": "npm run build --workspace=@livespice/core",
+    "test": "npm test --workspace=@livespice/core"
+  },
   "devDependencies": {
     "puppeteer": "^25.8.0"
   },

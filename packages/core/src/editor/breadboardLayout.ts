@@ -9,12 +9,11 @@ export const START_Y = 25;
 export const getHolePosition = (id: string): Point | null => {
   if (!id) return null;
 
-  if (id.startsWith('pwr-')) {
-    const parts = id.split('-'); // pwr-left-+-1
-    if (parts.length < 4) return null;
-    const side = parts[1]; // left, right
-    const polarity = parts[2]; // +, -
-    const index = parseInt(parts[3], 10);
+  const pwrMatch = id.match(/^pwr-(left|right)-([+-])-(\d+)$/);
+  if (pwrMatch) {
+    const side = pwrMatch[1];
+    const polarity = pwrMatch[2];
+    const index = parseInt(pwrMatch[3], 10);
 
     let x = 0;
     if (side === 'left') {

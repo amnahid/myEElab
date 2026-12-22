@@ -4,15 +4,20 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/x-icon" href="/myeelab.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>myEElab</title>
+    <title>myEElab — Browser SPICE Circuit Simulator</title>
+    <meta
+      name="description"
+      content="Free, open-source, browser-based SPICE circuit simulator with linked schematic and breadboard views, virtual instruments, and live ngspice WebAssembly simulation."
+    />
+    <meta property="og:title" content="myEElab — Browser SPICE Circuit Simulator" />
+    <meta
+      property="og:description"
+      content="Design and simulate analog and digital circuits in your browser with ngspice WebAssembly, linked schematic & breadboard views, and virtual instruments."
+    />
+    <meta property="og:type" content="website" />
   </head>
   <body>
     <div id="app"></div>
-    <script>
-      window.onerror = function(msg, url, line, col, err) {
-        document.getElementById('app').innerHTML = '<div style="color:red;padding:20px;">' + msg + '<pre>' + (err && err.stack) + '</pre></div>';
-      };
-    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
